@@ -1,4 +1,5 @@
-const BASE = import.meta.env.VITE_API_URL || "/api/v1";
+const BASE = (import.meta.env.VITE_API_URL || "/api/v1").replace(/\/$/, "");
+const ORIGIN = BASE.startsWith("http") ? new URL(BASE).origin : "";
 const CSRF_COOKIE = "yk_csrf";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
@@ -89,11 +90,11 @@ function qs(params = {}) {
 
 export const api = {
   health: async () => {
-    const res = await fetch("/api/health", { credentials: "include" });
+    const res = await fetch(`${ORIGIN}/api/health`, { credentials: "include" });
     if (!res.ok) throw new Error("API offline");
     return res.json();
   },
-  imageUrl: (id) => (id ? `/api/images/${id}` : null),
+  imageUrl: (id) => (id ? `${ORIGIN}/api/images/${id}` : null),
   qrImageUrl: (entityType, id, format = "png") => `${BASE}/qr/${entityType}/${id}/image?format=${format}`,
 
   auth: {

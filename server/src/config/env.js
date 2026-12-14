@@ -39,6 +39,7 @@ const schema = z.object({
   CORS_ORIGINS: csv,
   APP_URL: z.url().default("http://localhost:5173"),
   COOKIE_SECURE: bool(true),
+  COOKIE_SAMESITE: z.enum(["strict", "lax", "none"]).default("strict"),
   TRUST_PROXY: z.string().default("loopback"),
   LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"]).default("info"),
   REQUEST_TIMEOUT_MS: int(30_000),

@@ -20,7 +20,8 @@ let dummyHash;
 const getDummyHash = async () => (dummyHash ??= await bcrypt.hash(randomToken(), getEnv().BCRYPT_COST));
 
 function cookieBase() {
-  return { httpOnly: true, secure: getEnv().COOKIE_SECURE, sameSite: "strict" };
+  const env = getEnv();
+  return { httpOnly: true, secure: env.COOKIE_SECURE, sameSite: env.COOKIE_SAMESITE };
 }
 
 export function publicUser(user) {
@@ -57,7 +58,7 @@ export function clearSessionCookies(res) {
   const base = cookieBase();
   res.clearCookie(ACCESS_COOKIE, { ...base, path: "/" });
   res.clearCookie(REFRESH_COOKIE, { ...base, path: REFRESH_PATH });
-  res.clearCookie(CSRF_COOKIE, { secure: base.secure, sameSite: "strict", path: "/" });
+  res.clearCookie(CSRF_COOKIE, { secure: base.secure, sameSite: base.sameSite, path: "/" });
 }
 
 export async function login({ identifier, password }, res, ctx) {

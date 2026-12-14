@@ -13,7 +13,7 @@ export function issueCsrfToken(res) {
   res.cookie(CSRF_COOKIE, token, {
     httpOnly: false,
     secure: env.COOKIE_SECURE,
-    sameSite: "strict",
+    sameSite: env.COOKIE_SAMESITE,
     path: "/",
     maxAge: 24 * 60 * 60 * 1000,
   });
