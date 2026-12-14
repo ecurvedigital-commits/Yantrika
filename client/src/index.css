@@ -1,0 +1,169 @@
+@import "tailwindcss";
+@import "@fontsource-variable/plus-jakarta-sans";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --yk-bg: #f4f6fb;
+  --yk-surface: rgba(255, 255, 255, 0.82);
+  --yk-surface-solid: #ffffff;
+  --yk-border: rgba(148, 163, 184, 0.25);
+  --yk-text: #0f172a;
+  --yk-muted: #64748b;
+  --yk-accent: #4f46e5;
+  --yk-accent-2: #0ea5e9;
+  --yk-shadow: 0 12px 36px -14px rgba(15, 23, 42, 0.14);
+}
+
+.dark {
+  --yk-bg: #070b14;
+  --yk-surface: rgba(15, 23, 42, 0.78);
+  --yk-surface-solid: #0f172a;
+  --yk-border: rgba(148, 163, 184, 0.16);
+  --yk-text: #f1f5f9;
+  --yk-muted: #94a3b8;
+  --yk-accent: #818cf8;
+  --yk-accent-2: #38bdf8;
+  --yk-shadow: 0 18px 44px -16px rgba(0, 0, 0, 0.65);
+}
+
+html {
+  font-family: "Plus Jakarta Sans Variable", "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  background-color: var(--yk-bg);
+  color: var(--yk-text);
+}
+
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(900px 500px at 8% -10%, rgba(99, 102, 241, 0.12), transparent 60%),
+    radial-gradient(800px 500px at 95% 0%, rgba(14, 165, 233, 0.1), transparent 60%),
+    var(--yk-bg);
+}
+
+@layer components {
+  .glass-panel {
+    background: var(--yk-surface);
+    backdrop-filter: blur(16px);
+    -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--yk-border);
+    box-shadow: var(--yk-shadow);
+  }
+
+  .bubble-icon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 1rem;
+    transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1), box-shadow 200ms ease;
+  }
+
+  .bubble-icon:hover {
+    transform: translateY(-2px) scale(1.06);
+  }
+
+  .form-field {
+    width: 100%;
+    min-width: 0;
+    min-height: 44px;
+    border: 1px solid var(--yk-border);
+    border-radius: 0.875rem;
+    background-color: var(--yk-surface-solid);
+    padding: 0.625rem 0.85rem;
+    color: var(--yk-text);
+    font-size: 0.875rem;
+    outline: none;
+    transition: border-color 150ms ease, box-shadow 150ms ease;
+  }
+
+  .form-field:focus {
+    border-color: #6366f1;
+    box-shadow: 0 0 0 4px rgb(99 102 241 / 16%);
+  }
+
+  .form-field::placeholder {
+    color: #94a3b8;
+  }
+
+  .form-label {
+    display: block;
+    margin-bottom: 0.375rem;
+    color: var(--yk-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  .form-error {
+    border-radius: 0.875rem;
+    background: rgba(244, 63, 94, 0.12);
+    border: 1px solid rgba(244, 63, 94, 0.28);
+    padding: 0.625rem 0.85rem;
+    color: #e11d48;
+    font-size: 0.78rem;
+    font-weight: 500;
+  }
+
+  .dark .form-error {
+    color: #fda4af;
+  }
+}
+
+@keyframes floatBubble {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -22px, 0) scale(1.06);
+  }
+}
+
+.animate-bubble {
+  animation: floatBubble 12s ease-in-out infinite;
+}
+
+.animate-bubble-slow {
+  animation: floatBubble 18s ease-in-out infinite reverse;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-bubble,
+  .animate-bubble-slow,
+  .bubble-icon {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media print {
+  @page {
+    size: auto;
+    margin: 10mm;
+  }
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-grid {
+    display: grid !important;
+    grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+    gap: 6mm !important;
+    width: 100% !important;
+    max-height: none !important;
+    overflow: visible !important;
+  }
+  .print-card {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+    width: 100% !important;
+    max-width: 100% !important;
+    border: 1px solid #cbd5e1 !important;
+    box-shadow: none !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    overflow: hidden !important;
+  }
+}

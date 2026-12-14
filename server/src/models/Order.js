@@ -1,0 +1,35 @@
+import mongoose from "mongoose";
+import { randomToken } from "../utils/tokens.js";
+
+export const ORDER_STATUSES = ["Open", "In Production", "Completed", "Cancelled"];
+export const ACTIVE_STATUSES = ["Open", "In Production"];
+
+/** Allowed status transitions. Completed and Cancelled are final. */
+export const ORDER_TRANSITIONS = {
+  Open: ["In Production", "Completed", "Cancelled"],
+  "In Production": ["Completed", "Cancelled"],
+  Completed: [],
+  Cancelled: [],
+};
+
+const orderSchema = new mongoose.Schema(
+  {
+    orderNumber: { type: String, required: true, unique: true },
+    barcode: { type: String, unique: true, sparse: true, trim: true },
+    yantraId: { type: mongoose.Schema.Types.ObjectId, ref: "Yantra", required: true },
+    quantity: { type: Number, required: true, min: 1, max: 1_000_000 },
+    customer: { type: String, trim: true, maxlength: 120, default: "Walk-in customer" },
+    status: { type: String, enum: ORDER_STATUSES, default: "Open" },
+    qrToken: { type: String, required: true, unique: true, select: false, default: () => randomToken() },
+    createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
+    materialsIssuedAt: { type: Date, default: null },
+    completedAt: { type: Date, default: null },
+    cancelledAt: { type: Date, default: null },
+  },
+  { timestamps: true },
+);
+
+orderSchema.index({ status: 1, createdAt: -1 });
+orderSchema.index({ yantraId: 1, createdAt: -1 });
+
+export const Order = mongoose.model("Order", orderSchema);

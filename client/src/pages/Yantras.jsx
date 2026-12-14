@@ -1,0 +1,334 @@
+import { useState } from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import toast from "react-hot-toast";
+import { Barcode, ImagePlus, Plus, Sparkles, Trash2 } from "lucide-react";
+import { BarcodeLabelModal } from "../components/BarcodeLabelModal.jsx";
+import { BubbleIcon } from "../components/BubbleIcon.jsx";
+import { Modal } from "../components/Modal.jsx";
+import { PageHeader, Panel, PrimaryButton, SecondaryButton } from "../components/PageHeader.jsx";
+import { PageSkeleton } from "../components/Skeleton.jsx";
+import { useAuth } from "../context/AuthContext.jsx";
+import { api } from "../services/api.js";
+
+export default function Yantras() {
+  const { isStaff } = useAuth();
+  const queryClient = useQueryClient();
+  const [showForm, setShowForm] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const [detail, setDetail] = useState(null);
+  const [qrTarget, setQrTarget] = useState(null);
+  const [form, setForm] = useState({ name: "", category: "Puja Yantra", size: "", description: "", materials: [] });
+
+  const yantrasQuery = useQuery({
+    queryKey: ["yantras"],
+    queryFn: () => api.yantras.list({ limit: 100 }),
+  });
+
+  const materialsQuery = useQuery({
+    queryKey: ["materials", "all"],
+    queryFn: () => api.materials.list({ limit: 100 }),
+  });
+
+  const invalidate = () => {
+    queryClient.invalidateQueries({ queryKey: ["yantras"] });
+    queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+  };
+
+  const saveMutation = useMutation({
+    mutationFn: (payload) => (editing ? api.yantras.update(editing.id, payload) : api.yantras.create(payload)),
+    onSuccess: (res) => {
+      toast.success(`Saved ${res.yantra.name}`);
+      invalidate();
+      setShowForm(false);
+      setEditing(null);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const uploadMutation = useMutation({
+    mutationFn: ({ id, file }) => api.yantras.uploadImage(id, file),
+    onSuccess: () => {
+      toast.success("Yantra image updated");
+      invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  if (yantrasQuery.isLoading || materialsQuery.isLoading) return <PageSkeleton />;
+
+  const yantras = yantrasQuery.data?.items || [];
+  const materials = materialsQuery.data?.items || [];
+
+  const openNew = () => {
+    setEditing(null);
+    setForm({
+      name: "",
+      category: "Puja Yantra",
+      size: "",
+      description: "",
+      materials: materials[0] ? [{ materialId: materials[0].id, quantity: 1 }] : [],
+    });
+    setShowForm(true);
+  };
+
+  const openEdit = (y) => {
+    setEditing(y);
+    setForm({
+      name: y.name,
+      category: y.category || "Puja Yantra",
+      size: y.size || "",
+      description: y.description || "",
+      materials: y.materials.map((m) => ({ materialId: m.materialId, quantity: m.quantity })),
+    });
+    setShowForm(true);
+  };
+
+  return (
+    <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-8">
+      <PageHeader
+        eyebrow="Product recipes"
+        title="Yantras & bill of materials"
+        description="Each yantra design defines its exact per-unit material BOM used by order planning and production."
+        action={
+          isStaff ? (
+            <PrimaryButton onClick={openNew}>
+              <Plus className="h-4 w-4" />
+              Add yantra
+            </PrimaryButton>
+          ) : null
+        }
+      />
+
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+        {yantras.map((y) => (
+          <Panel key={y.id} className="flex flex-col justify-between overflow-hidden">
+            <div>
+              {y.image ? (
+                <img src={api.imageUrl(y.image)} alt={y.name} className="h-44 w-full object-cover" />
+              ) : (
+                <div className="flex h-36 items-center justify-center bg-gradient-to-br from-indigo-500/15 to-sky-500/15">
+                  <BubbleIcon icon={Sparkles} tone="indigo" size="lg" />
+                </div>
+              )}
+              <div className="p-5">
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <span className="text-[11px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
+                      {y.code} · {y.category}
+                    </span>
+                    <h2 className="mt-0.5 text-lg font-extrabold text-slate-900 dark:text-white">{y.name}</h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setQrTarget({
+                        itemType: "Yantra",
+                        id: y.id,
+                        code: y.code,
+                        barcode: y.barcode,
+                        name: y.name,
+                        spec: y.size || "Puja Yantra",
+                        price: y.sellingPrice ?? 0,
+                      })
+                    }
+                    aria-label={`Barcode label for ${y.name}`}
+                    className="rounded-xl border border-slate-200 p-2 text-slate-500 hover:bg-slate-100 dark:border-slate-700"
+                  >
+                    <Barcode className="h-4 w-4" />
+                  </button>
+                </div>
+                {y.size ? <p className="mt-1 text-xs font-semibold text-slate-500">Size: {y.size}</p> : null}
+                {y.description ? (
+                  <p className="mt-2 line-clamp-2 text-xs text-slate-600 dark:text-slate-400">{y.description}</p>
+                ) : null}
+                <p className="mt-3 text-xs font-bold text-slate-500">
+                  {y.materials.length} BOM components · Finished stock: <span className="text-emerald-600 dark:text-emerald-400">{y.stock ?? 0} pcs</span>
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-200/70 px-5 py-3 dark:border-slate-800">
+              <SecondaryButton className="min-h-[36px] px-3 py-1 text-xs" onClick={() => setDetail(y)}>
+                View BOM
+              </SecondaryButton>
+              {isStaff ? (
+                <div className="flex items-center gap-1.5">
+                  <label
+                    title="Upload image"
+                    className="cursor-pointer rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+                  >
+                    <ImagePlus className="h-4 w-4" />
+                    <input
+                      type="file"
+                      accept="image/jpeg,image/png,image/webp,image/avif"
+                      className="hidden"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        if (file) uploadMutation.mutate({ id: y.id, file });
+                      }}
+                    />
+                  </label>
+                  <SecondaryButton className="min-h-[36px] px-3 py-1 text-xs" onClick={() => openEdit(y)}>
+                    Edit
+                  </SecondaryButton>
+                </div>
+              ) : null}
+            </div>
+          </Panel>
+        ))}
+      </div>
+
+      {detail ? (
+        <Modal title={detail.name} description={`${detail.code} · ${detail.size || "Standard"}`} onClose={() => setDetail(null)}>
+          <div className="space-y-3">
+            {detail.materials.map((item) => (
+              <div
+                key={item.materialId}
+                className="flex items-center justify-between rounded-xl border border-slate-200/70 p-3 dark:border-slate-800"
+              >
+                <div>
+                  <p className="text-sm font-bold text-slate-900 dark:text-white">{item.name}</p>
+                  <p className="text-xs text-slate-500">
+                    {item.code} · In stock: {item.stock} {item.unit}
+                  </p>
+                </div>
+                <span className="rounded-xl bg-indigo-500/10 px-3 py-1 text-xs font-extrabold text-indigo-600 dark:text-indigo-300">
+                  {item.quantity} {item.unit} / unit
+                </span>
+              </div>
+            ))}
+          </div>
+        </Modal>
+      ) : null}
+
+      {showForm ? (
+        <Modal
+          title={editing ? "Edit yantra design" : "Add yantra design"}
+          description="Specify dimensions and per-unit BOM quantities."
+          onClose={() => setShowForm(false)}
+          size="max-w-2xl"
+        >
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              saveMutation.mutate({
+                name: form.name,
+                category: form.category,
+                size: form.size,
+                description: form.description,
+                materials: form.materials.map((m) => ({ materialId: m.materialId, quantity: Number(m.quantity) })),
+              });
+            }}
+          >
+            <div className="grid gap-4 sm:grid-cols-2">
+              <label className="block">
+                <span className="form-label">Yantra name</span>
+                <input
+                  className="form-field"
+                  value={form.name}
+                  onChange={(e) => setForm({ ...form, name: e.target.value })}
+                  required
+                />
+              </label>
+              <label className="block">
+                <span className="form-label">Category</span>
+                <input
+                  className="form-field"
+                  value={form.category}
+                  onChange={(e) => setForm({ ...form, category: e.target.value })}
+                />
+              </label>
+              <label className="block sm:col-span-2">
+                <span className="form-label">Size / dimensions</span>
+                <input
+                  className="form-field"
+                  value={form.size}
+                  onChange={(e) => setForm({ ...form, size: e.target.value })}
+                />
+              </label>
+              <label className="block sm:col-span-2">
+                <span className="form-label">Description</span>
+                <textarea
+                  rows={2}
+                  className="form-field"
+                  value={form.description}
+                  onChange={(e) => setForm({ ...form, description: e.target.value })}
+                />
+              </label>
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="form-label mb-0">Bill of materials (per 1 yantra)</span>
+                <SecondaryButton
+                  className="min-h-[32px] px-3 py-1 text-xs"
+                  onClick={() =>
+                    setForm({
+                      ...form,
+                      materials: [...form.materials, { materialId: materials[0]?.id || "", quantity: 1 }],
+                    })
+                  }
+                >
+                  + Add row
+                </SecondaryButton>
+              </div>
+              {form.materials.map((row, idx) => (
+                <div key={idx} className="grid grid-cols-[1fr_7rem_auto] items-center gap-2">
+                  <select
+                    className="form-field"
+                    value={row.materialId}
+                    onChange={(e) => {
+                      const next = [...form.materials];
+                      next[idx] = { ...next[idx], materialId: e.target.value };
+                      setForm({ ...form, materials: next });
+                    }}
+                  >
+                    {materials.map((m) => (
+                      <option key={m.id} value={m.id}>
+                        {m.name} ({m.unit})
+                      </option>
+                    ))}
+                  </select>
+                  <input
+                    type="number"
+                    min="0.0001"
+                    step="any"
+                    className="form-field"
+                    value={row.quantity}
+                    onChange={(e) => {
+                      const next = [...form.materials];
+                      next[idx] = { ...next[idx], quantity: e.target.value };
+                      setForm({ ...form, materials: next });
+                    }}
+                    required
+                  />
+                  <button
+                    type="button"
+                    aria-label="Remove BOM row"
+                    disabled={form.materials.length <= 1}
+                    onClick={() =>
+                      setForm({ ...form, materials: form.materials.filter((_, i) => i !== idx) })
+                    }
+                    className="rounded-xl p-2.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <SecondaryButton onClick={() => setShowForm(false)}>Cancel</SecondaryButton>
+              <PrimaryButton type="submit" disabled={saveMutation.isPending}>
+                {saveMutation.isPending ? "Saving..." : "Save yantra"}
+              </PrimaryButton>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
+
+      {qrTarget ? <BarcodeLabelModal {...qrTarget} onClose={() => setQrTarget(null)} onUpdated={invalidate} /> : null}
+    </div>
+  );
+}

@@ -7,10 +7,18 @@ yarn-error.log*
 pnpm-debug.log*
 lerna-debug.log*
 
+# Dependencies and builds
 node_modules
 dist
 dist-ssr
-*.local
+coverage
+.cache
+
+# Environment & local DB state (never commit secrets)
+.env
+.env.*
+!.env.example
+.local-mongo
 
 # Editor directories and files
 .vscode/*
