@@ -50,7 +50,7 @@ export async function createReceipt(data, ctx) {
         itemId: item._id,
         barcode: item.barcode,
         name: item.name,
-        unit: item.unit,
+        unit: item.unit || "pcs",
         qty: line.qty,
         costPrice: line.costPrice ?? item.costPrice ?? 0,
         batchNo: line.batchNo ?? "",

@@ -61,7 +61,7 @@ export async function createSale(data, ctx) {
         itemId: item._id,
         barcode: item.barcode,
         name: item.name,
-        unit: item.unit,
+        unit: item.unit || "pcs",
         qty: roundQty(line.qty),
         unitPrice,
         taxPercent,

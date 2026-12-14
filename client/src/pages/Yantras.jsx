@@ -17,7 +17,16 @@ export default function Yantras() {
   const [editing, setEditing] = useState(null);
   const [detail, setDetail] = useState(null);
   const [qrTarget, setQrTarget] = useState(null);
-  const [form, setForm] = useState({ name: "", category: "Puja Yantra", size: "", description: "", materials: [] });
+  const [form, setForm] = useState({
+    name: "",
+    category: "Puja Yantra",
+    size: "",
+    description: "",
+    costPrice: "0",
+    sellingPrice: "0",
+    taxPercent: "12",
+    materials: [],
+  });
 
   const yantrasQuery = useQuery({
     queryKey: ["yantras"],
@@ -66,6 +75,9 @@ export default function Yantras() {
       category: "Puja Yantra",
       size: "",
       description: "",
+      costPrice: "0",
+      sellingPrice: "0",
+      taxPercent: "12",
       materials: materials[0] ? [{ materialId: materials[0].id, quantity: 1 }] : [],
     });
     setShowForm(true);
@@ -78,6 +90,9 @@ export default function Yantras() {
       category: y.category || "Puja Yantra",
       size: y.size || "",
       description: y.description || "",
+      costPrice: String(y.costPrice ?? 0),
+      sellingPrice: String(y.sellingPrice ?? 0),
+      taxPercent: String(y.taxPercent ?? 12),
       materials: y.materials.map((m) => ({ materialId: m.materialId, quantity: m.quantity })),
     });
     setShowForm(true);
@@ -217,6 +232,9 @@ export default function Yantras() {
                 category: form.category,
                 size: form.size,
                 description: form.description,
+                costPrice: Number(form.costPrice) || 0,
+                sellingPrice: Number(form.sellingPrice) || 0,
+                taxPercent: Number(form.taxPercent) || 0,
                 materials: form.materials.map((m) => ({ materialId: m.materialId, quantity: Number(m.quantity) })),
               });
             }}
@@ -247,6 +265,42 @@ export default function Yantras() {
                   onChange={(e) => setForm({ ...form, size: e.target.value })}
                 />
               </label>
+              <div className="grid gap-3 sm:col-span-2 sm:grid-cols-3">
+                <label className="block">
+                  <span className="form-label">Cost Price (INR)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    className="form-field"
+                    value={form.costPrice}
+                    onChange={(e) => setForm({ ...form, costPrice: e.target.value })}
+                  />
+                </label>
+                <label className="block">
+                  <span className="form-label">Selling Price (INR)</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="any"
+                    className="form-field"
+                    value={form.sellingPrice}
+                    onChange={(e) => setForm({ ...form, sellingPrice: e.target.value })}
+                  />
+                </label>
+                <label className="block">
+                  <span className="form-label">GST %</span>
+                  <input
+                    type="number"
+                    min="0"
+                    max="100"
+                    step="any"
+                    className="form-field"
+                    value={form.taxPercent}
+                    onChange={(e) => setForm({ ...form, taxPercent: e.target.value })}
+                  />
+                </label>
+              </div>
               <label className="block sm:col-span-2">
                 <span className="form-label">Description</span>
                 <textarea

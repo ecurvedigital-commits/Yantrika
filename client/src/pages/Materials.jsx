@@ -402,7 +402,7 @@ export default function Materials() {
               />
             </label>
             <label className="block">
-              <span className="form-label">Value / Cost price (INR)</span>
+              <span className="form-label">Cost price (INR)</span>
               <input
                 type="number"
                 min="0"
@@ -410,6 +410,17 @@ export default function Materials() {
                 className="form-field"
                 value={form.costPrice}
                 onChange={(e) => setForm({ ...form, costPrice: e.target.value })}
+              />
+            </label>
+            <label className="block">
+              <span className="form-label">Selling price (INR)</span>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                className="form-field"
+                value={form.sellingPrice}
+                onChange={(e) => setForm({ ...form, sellingPrice: e.target.value })}
               />
             </label>
             <label className="block">

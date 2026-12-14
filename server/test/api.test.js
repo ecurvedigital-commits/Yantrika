@@ -404,5 +404,28 @@ describe("Barcode System, Goods Receipt, POS Sale & Rollback", () => {
 
     const m1Restored = await Material.findById(m1.id).lean();
     expect(m1Restored.stock).toBe(10);
+
+    // Selling a finished Yantra (which has no unit field) succeeds with default unit "pcs"
+    const yantra = (
+      await admin.agent
+        .post("/api/v1/yantras")
+        .set("X-CSRF-Token", admin.csrf)
+        .send({
+          name: "POS Yantra",
+          sellingPrice: 1000,
+          taxPercent: 12,
+          stock: 5,
+          materials: [{ materialId: m1.id, quantity: 1 }],
+        })
+    ).body.yantra;
+    const yantraSale = await admin.agent
+      .post("/api/v1/sales")
+      .set("X-CSRF-Token", admin.csrf)
+      .send({
+        idempotencyKey: "sale-yantra-001",
+        lines: [{ itemType: "Yantra", itemId: yantra.id, qty: 2 }],
+      });
+    expect(yantraSale.status).toBe(201);
+    expect(yantraSale.body.sale.grandTotal).toBe(2240);
   });
 });
