@@ -5,9 +5,7 @@ const ThemeContext = createContext({ dark: false, toggle: () => {} });
 export function ThemeProvider({ children }) {
   const [dark, setDark] = useState(() => {
     try {
-      const saved = localStorage.getItem("yantrika-theme");
-      if (saved) return saved === "dark";
-      return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
+      return localStorage.getItem("yantrika-theme") === "dark";
     } catch {
       return false;
     }
