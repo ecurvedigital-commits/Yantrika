@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import path from "node:path";
 import compression from "compression";
 import cookieParser from "cookie-parser";
 import cors from "cors";
@@ -93,6 +95,15 @@ export function createApp() {
     return csrfProtection(req, res, next);
   });
   app.use("/api/v1", v1Routes);
+
+  const clientDist = path.resolve(import.meta.dirname, "../../client/dist");
+  if (fs.existsSync(clientDist)) {
+    app.use(express.static(clientDist, { maxAge: "1y", index: false }));
+    app.get(/^(?!\/api(?:\/|$)).*/, (req, res) => {
+      res.set("Cache-Control", "no-store");
+      res.sendFile(path.join(clientDist, "index.html"));
+    });
+  }
 
   app.use(notFoundHandler);
   app.use(errorHandler);
