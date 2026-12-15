@@ -1,6 +1,6 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { Barcode, Printer, RefreshCw } from "lucide-react";
+import { Barcode, Download, Printer, RefreshCw } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
 import { api } from "../services/api.js";
 import { formatInr } from "../utils/sound.js";
@@ -15,7 +15,10 @@ export function BarcodeLabelModal({ itemType, id, code, barcode, name, spec, pri
   const [version, setVersion] = useState(0);
   const [generating, setGenerating] = useState(false);
 
-  const src = `${api.barcode.imageUrl(itemType.toLowerCase(), id, "svg")}&v=${version}`;
+  const normalizedType = itemType.toLowerCase();
+  const isOrder = normalizedType === "order";
+  const src = `${api.barcode.imageUrl(normalizedType, id, "svg")}&v=${version}`;
+  const pngDownloadUrl = `${api.barcode.imageUrl(normalizedType, id, "png")}&v=${version}`;
 
   const handleGenerate = async (format) => {
     setGenerating(true);
@@ -81,7 +84,7 @@ export function BarcodeLabelModal({ itemType, id, code, barcode, name, spec, pri
       </div>
 
       <div className="no-print mt-5 flex flex-wrap items-center justify-between gap-2">
-        {isStaff ? (
+        {isStaff && !isOrder ? (
           <div className="flex flex-wrap gap-2">
             <SecondaryButton onClick={() => handleGenerate("CODE128")} disabled={generating}>
               <RefreshCw className={`h-3.5 w-3.5 ${generating ? "animate-spin" : ""}`} />
@@ -95,10 +98,18 @@ export function BarcodeLabelModal({ itemType, id, code, barcode, name, spec, pri
         ) : (
           <div />
         )}
-        <PrimaryButton onClick={() => window.print()}>
-          <Printer className="h-4 w-4" />
-          Print ({copies})
-        </PrimaryButton>
+        <div className="flex flex-wrap gap-2">
+          <a href={pngDownloadUrl} download={`${currentBarcode || code}.png`}>
+            <SecondaryButton>
+              <Download className="h-4 w-4" />
+              Save PNG
+            </SecondaryButton>
+          </a>
+          <PrimaryButton onClick={() => window.print()}>
+            <Printer className="h-4 w-4" />
+            Print ({copies})
+          </PrimaryButton>
+        </div>
       </div>
     </Modal>
   );

@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { Barcode, Camera, CheckCircle2, Minus, Plus, Printer, ShoppingCart, Trash2 } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
 import { CameraBarcodeModal } from "../components/CameraBarcodeModal.jsx";
 import { LottieBadge } from "../components/LottieBadge.jsx";
 import { PageHeader, Panel, PrimaryButton, SecondaryButton } from "../components/PageHeader.jsx";
@@ -11,6 +12,7 @@ import { beepError, beepSuccess, formatInr } from "../utils/sound.js";
 
 export default function Pos() {
   const queryClient = useQueryClient();
+  const [searchParams, setSearchParams] = useSearchParams();
   const scanRef = useRef(null);
   const qtyRefs = useRef({});
   const focusKeyRef = useRef(null);
@@ -34,8 +36,37 @@ export default function Pos() {
     try {
       const res = await api.barcode.resolve(code);
       if (res.type === "order") {
-        beepError();
-        toast.error("Order barcodes cannot be billed in POS. Complete the order first, then scan the finished product (PRD-...) barcode.");
+        const ord = res.item;
+        if (ord.status !== "Completed") {
+          beepError();
+          toast.error(`Order ${ord.orderNumber} is ${ord.status}. Complete production before dispatching in POS.`);
+          return;
+        }
+        const yRes = await api.yantras.get(ord.yantraId);
+        const yItem = yRes?.yantra;
+        if (!yItem || (yItem.stock ?? 0) < ord.quantity) {
+          beepError();
+          toast.error(`Not enough finished stock to dispatch ${ord.orderNumber} (${ord.quantity} pcs needed).`);
+          return;
+        }
+        beepSuccess();
+        if (ord.customer) setCustomerName(ord.customer);
+        setCart((prev) => [
+          ...prev,
+          {
+            itemType: "Yantra",
+            itemId: yItem.id,
+            barcode: yItem.barcode,
+            name: `${yItem.name} (${ord.orderNumber})`,
+            unit: "pcs",
+            stock: yItem.stock,
+            unitPrice: yItem.sellingPrice ?? 0,
+            taxPercent: yItem.taxPercent ?? 0,
+            image: yItem.image,
+            qty: ord.quantity,
+          },
+        ]);
+        toast.success(`Loaded ${ord.orderNumber} for dispatch billing`);
         return;
       }
       if (res.type === "material") {
@@ -140,6 +171,16 @@ export default function Pos() {
       lines: cart.map((c) => ({ itemType: c.itemType, itemId: c.itemId, qty: Number(c.qty) })),
     });
   }, [cart, customerName, customerPhone, discount, idemKey, saleMutation]);
+
+  useEffect(() => {
+    const orderCode = searchParams.get("order");
+    if (!orderCode) return;
+    const timer = setTimeout(() => {
+      setSearchParams({}, { replace: true });
+      handleBarcode(orderCode);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [searchParams, setSearchParams, handleBarcode]);
 
   useEffect(() => {
     const key = focusKeyRef.current;

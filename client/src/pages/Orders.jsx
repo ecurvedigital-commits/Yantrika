@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { CheckCircle2, Kanban, List, Plus, Barcode, XCircle } from "lucide-react";
+import { CheckCircle2, Kanban, List, Plus, Barcode, ShoppingCart, XCircle } from "lucide-react";
+import { Link } from "react-router-dom";
 import { BarcodeLabelModal } from "../components/BarcodeLabelModal.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { PageHeader, Panel, PrimaryButton, SecondaryButton } from "../components/PageHeader.jsx";
@@ -158,6 +159,16 @@ export default function Orders() {
                       <p className="mt-1 text-xs text-slate-500">
                         {order.quantity} units · {order.customer}
                       </p>
+                      {order.status === "Completed" ? (
+                        <div className="mt-3">
+                          <Link to={`/pos?order=${encodeURIComponent(order.orderNumber)}`}>
+                            <SecondaryButton className="min-h-[30px] w-full px-2.5 py-1 text-xs">
+                              <ShoppingCart className="h-3.5 w-3.5" />
+                              Dispatch in POS
+                            </SecondaryButton>
+                          </Link>
+                        </div>
+                      ) : null}
                       {isStaff && (order.status === "Open" || order.status === "In Production") ? (
                         <div className="mt-3 flex flex-wrap gap-1.5">
                           {order.status === "Open" ? (
