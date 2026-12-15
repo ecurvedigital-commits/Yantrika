@@ -11,7 +11,13 @@ import { beepError, beepSuccess, formatInr } from "../utils/sound.js";
 export default function Lookup() {
   const [code, setCode] = useState("");
   const [result, setResult] = useState(null);
-  const [scanHistory, setScanHistory] = useState([]);
+  const [scanHistory, setScanHistory] = useState(() => {
+    try {
+      return JSON.parse(sessionStorage.getItem("yantrika-lookup-history") || "[]");
+    } catch {
+      return [];
+    }
+  });
   const [loading, setLoading] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
 
@@ -29,16 +35,24 @@ export default function Lookup() {
       const data = await api.barcode.resolve(trimmed);
       beepSuccess();
       setResult(data);
-      setScanHistory((prev) => [
-        {
-          id: `${Date.now()}-${trimmed}`,
-          code: trimmed,
-          type: data.type,
-          name: data.item.name || data.item.orderNumber,
-          at: new Date().toLocaleTimeString("en-IN"),
-        },
-        ...prev.filter((h) => h.code !== trimmed).slice(0, 9),
-      ]);
+      setScanHistory((prev) => {
+        const next = [
+          {
+            id: `${Date.now()}-${trimmed}`,
+            code: data.item.barcode || data.item.orderNumber || trimmed,
+            type: data.type,
+            name: data.item.name || data.item.orderNumber,
+            at: new Date().toLocaleTimeString("en-IN"),
+          },
+          ...prev.filter((h) => h.code !== (data.item.barcode || data.item.orderNumber || trimmed)).slice(0, 9),
+        ];
+        try {
+          sessionStorage.setItem("yantrika-lookup-history", JSON.stringify(next));
+        } catch {
+          // ignore storage errors
+        }
+        return next;
+      });
     } catch (err) {
       beepError();
       setResult(null);
@@ -73,7 +87,7 @@ export default function Lookup() {
               data-barcode-input="true"
               value={code}
               onChange={(e) => setCode(e.target.value)}
-              placeholder="Scan or enter barcode (e.g. YNT-YTR-000001 or ORD-001)..."
+              placeholder="Scan or enter barcode (e.g. MAT-000001, PRD-000001, or ORD-001)..."
               className="form-field pl-11"
             />
           </div>

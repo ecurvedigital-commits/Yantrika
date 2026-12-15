@@ -258,7 +258,7 @@ export const barcodeCodeParamSchema = z
 
 export const barcodeImageParamSchema = z
   .object({
-    itemType: z.enum(["material", "yantra", "order"]),
+    itemType: z.enum(["material", "yantra", "order", "sale"]),
     id: objectId,
   })
   .strict();

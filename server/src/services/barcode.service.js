@@ -2,6 +2,7 @@ import bwipjs from "bwip-js";
 import { nextCode } from "../models/Counter.js";
 import { Material } from "../models/Material.js";
 import { Order } from "../models/Order.js";
+import { Sale } from "../models/Sale.js";
 import { Yantra } from "../models/Yantra.js";
 import { ApiError } from "../utils/ApiError.js";
 import { detectBarcodeType, generateCode128, generateInternalEan13, isValidEan13 } from "../utils/barcode.js";
@@ -182,9 +183,10 @@ export async function renderBarcodeImage({ itemType, id, format = "svg" }) {
   if (itemType === "material") doc = await Material.findOne({ _id: id, archivedAt: null }, { barcode: 1, barcodeType: 1 }).lean();
   else if (itemType === "yantra") doc = await Yantra.findOne({ _id: id, archivedAt: null }, { barcode: 1, barcodeType: 1 }).lean();
   else if (itemType === "order") doc = await Order.findById(id, { barcode: 1, orderNumber: 1 }).lean();
+  else if (itemType === "sale") doc = await Sale.findById(id, { invoiceNumber: 1 }).lean();
 
   if (!doc) throw ApiError.notFound("Item not found");
-  const text = doc.barcode || doc.orderNumber;
+  const text = doc.barcode || doc.orderNumber || doc.invoiceNumber;
   const bcid = doc.barcodeType === "EAN13" && isValidEan13(text) ? "ean13" : "code128";
 
   const opts = {

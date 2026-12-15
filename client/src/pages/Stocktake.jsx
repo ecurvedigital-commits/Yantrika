@@ -82,32 +82,7 @@ export default function Stocktake() {
               placeholder="Scan item barcode..."
               className="form-field pl-11"
             />
-            <Panel className="overflow-hidden">
-        <div className="border-b border-slate-200/70 px-5 py-3.5 dark:border-slate-800">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-white">Recent Physical Count Adjustments</h2>
-        </div>
-        <div className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
-          {(recentAdjustments.data?.items || []).map((a) => (
-            <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs">
-              <div>
-                <span className="font-bold text-slate-900 dark:text-white">{a.item?.name}</span>
-                <span className="ml-2 font-mono text-slate-500">{a.item?.barcode}</span>
-                <span className="ml-2 text-slate-400">· {new Date(a.createdAt).toLocaleString("en-IN")}</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className={`font-extrabold ${a.quantity >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-                  {a.quantity >= 0 ? `+${a.quantity}` : a.quantity} {a.item?.unit}
-                </span>
-                <span className="text-slate-500">Bal: {a.balanceAfter}</span>
-              </div>
-            </div>
-          ))}
-          {(recentAdjustments.data?.items || []).length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-400">No physical stock adjustments recorded yet.</p>
-          ) : null}
-        </div>
-      </Panel>
-    </div>
+          </div>
           <PrimaryButton type="submit">Find</PrimaryButton>
         </form>
       </Panel>
@@ -116,38 +91,13 @@ export default function Stocktake() {
         <Panel className="space-y-4 p-6">
           <div>
             <span className="text-xs font-bold uppercase text-indigo-600">
-              {target.itemType} · {target.item.code}
+              {target.itemType} · {target.item.code} · <span className="font-mono">{target.item.barcode}</span>
             </span>
             <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">{target.item.name}</h2>
             <p className="text-xs text-slate-500">
               System stock: <strong>{target.item.stock}</strong> {target.item.unit || "pcs"}
             </p>
-            <Panel className="overflow-hidden">
-        <div className="border-b border-slate-200/70 px-5 py-3.5 dark:border-slate-800">
-          <h2 className="text-sm font-bold text-slate-900 dark:text-white">Recent Physical Count Adjustments</h2>
-        </div>
-        <div className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
-          {(recentAdjustments.data?.items || []).map((a) => (
-            <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs">
-              <div>
-                <span className="font-bold text-slate-900 dark:text-white">{a.item?.name}</span>
-                <span className="ml-2 font-mono text-slate-500">{a.item?.barcode}</span>
-                <span className="ml-2 text-slate-400">· {new Date(a.createdAt).toLocaleString("en-IN")}</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <span className={`font-extrabold ${a.quantity >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-                  {a.quantity >= 0 ? `+${a.quantity}` : a.quantity} {a.item?.unit}
-                </span>
-                <span className="text-slate-500">Bal: {a.balanceAfter}</span>
-              </div>
-            </div>
-          ))}
-          {(recentAdjustments.data?.items || []).length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-400">No physical stock adjustments recorded yet.</p>
-          ) : null}
-        </div>
-      </Panel>
-    </div>
+          </div>
 
           <form
             className="space-y-4"

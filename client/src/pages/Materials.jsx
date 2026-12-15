@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { Barcode, Boxes, History, ImagePlus, LayoutGrid, List, PackagePlus, Plus, Search } from "lucide-react";
+import { Barcode, Boxes, History, ImagePlus, LayoutGrid, List, PackagePlus, Pencil, Plus, Search } from "lucide-react";
 import { BarcodeLabelModal } from "../components/BarcodeLabelModal.jsx";
 import { BubbleIcon } from "../components/BubbleIcon.jsx";
 import { Modal } from "../components/Modal.jsx";
@@ -38,6 +38,8 @@ export default function Materials() {
   const [receiveNote, setReceiveNote] = useState("");
   const [qrTarget, setQrTarget] = useState(null);
   const [historyId, setHistoryId] = useState(null);
+  const [editTarget, setEditTarget] = useState(null);
+  const [editForm, setEditForm] = useState(BLANK);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["materials", query],
@@ -103,6 +105,30 @@ export default function Materials() {
     },
     onError: (err) => toast.error(err.message),
   });
+
+  const updateMutation = useMutation({
+    mutationFn: ({ id, payload }) => api.materials.update(id, payload),
+    onSuccess: (res) => {
+      toast.success(`Updated ${res.material.name}`);
+      invalidate();
+      setEditTarget(null);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const openEdit = (m) => {
+    setEditTarget(m);
+    setEditForm({
+      name: m.name || "",
+      category: m.category || "Metal",
+      specification: m.specification || "",
+      unit: m.unit || "pcs",
+      costPrice: String(m.costPrice ?? 0),
+      sellingPrice: String(m.sellingPrice ?? 0),
+      minimumStock: String(m.minimumStock ?? 0),
+      warehouse: m.warehouse || "Main Godown A",
+    });
+  };
 
   if (isLoading) return <PageSkeleton />;
   if (error) return <div className="p-6 form-error">{error.message}</div>;
@@ -212,7 +238,12 @@ export default function Materials() {
                             <BubbleIcon icon={Boxes} tone="slate" size="sm" />
                           )}
                           <div>
-                            <p className="font-bold text-slate-900 dark:text-white">{m.name}</p>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <p className="font-bold text-slate-900 dark:text-white">{m.name}</p>
+                              <span className="rounded-md bg-indigo-50 px-1.5 py-0.5 font-mono text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                                {m.barcode}
+                              </span>
+                            </div>
                             <p className="text-xs text-slate-500">
                               {m.code} · {m.category} {m.specification ? `· ${m.specification}` : ""}
                             </p>
@@ -257,6 +288,15 @@ export default function Materials() {
                               >
                                 + Receive
                               </SecondaryButton>
+                              <button
+                                type="button"
+                                onClick={() => openEdit(m)}
+                                aria-label={`Edit ${m.name}`}
+                                title="Edit material / reorder level"
+                                className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </button>
                             </>
                           ) : null}
                           <button
@@ -328,8 +368,11 @@ export default function Materials() {
                     </button>
                   </div>
                   <h3 className="mt-3 text-base font-extrabold text-slate-900 dark:text-white">{m.name}</h3>
-                  <p className="text-xs text-slate-500">
-                    {m.code} · {m.warehouse}
+                  <p className="mt-1 inline-block rounded-md bg-indigo-50 px-1.5 py-0.5 font-mono text-[11px] font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                    {m.barcode}
+                  </p>
+                  <p className="mt-1 text-xs text-slate-500">
+                    {m.code} · {m.warehouse} · Reorder: {m.minimumStock} {m.unit}
                   </p>
                 </div>
                 <div className="mt-4 flex items-center justify-between border-t border-slate-200/60 pt-3 dark:border-slate-800">
@@ -580,6 +623,70 @@ export default function Materials() {
       ) : null}
 
       {qrTarget ? <BarcodeLabelModal {...qrTarget} onClose={() => setQrTarget(null)} onUpdated={invalidate} /> : null}
+
+      {editTarget ? (
+        <Modal
+          title={`Edit ${editTarget.name}`}
+          description={`Code: ${editTarget.code} · Barcode: ${editTarget.barcode}`}
+          onClose={() => setEditTarget(null)}
+          size="max-w-xl"
+        >
+          <form
+            className="grid gap-4 sm:grid-cols-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              updateMutation.mutate({
+                id: editTarget.id,
+                payload: {
+                  name: editForm.name,
+                  category: editForm.category,
+                  specification: editForm.specification,
+                  unit: editForm.unit,
+                  costPrice: Number(editForm.costPrice) || 0,
+                  sellingPrice: Number(editForm.sellingPrice) || 0,
+                  minimumStock: Number(editForm.minimumStock) || 0,
+                  warehouse: editForm.warehouse,
+                },
+              });
+            }}
+          >
+            <label className="block">
+              <span className="form-label">Material name</span>
+              <input className="form-field" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} required />
+            </label>
+            <label className="block">
+              <span className="form-label">Category</span>
+              <input className="form-field" value={editForm.category} onChange={(e) => setEditForm({ ...editForm, category: e.target.value })} />
+            </label>
+            <label className="block sm:col-span-2">
+              <span className="form-label">Size / specification</span>
+              <input className="form-field" value={editForm.specification} onChange={(e) => setEditForm({ ...editForm, specification: e.target.value })} />
+            </label>
+            <label className="block">
+              <span className="form-label">Unit</span>
+              <input className="form-field" value={editForm.unit} onChange={(e) => setEditForm({ ...editForm, unit: e.target.value })} required />
+            </label>
+            <label className="block">
+              <span className="form-label">Warehouse</span>
+              <input className="form-field" value={editForm.warehouse} onChange={(e) => setEditForm({ ...editForm, warehouse: e.target.value })} />
+            </label>
+            <label className="block">
+              <span className="form-label">Cost price (INR)</span>
+              <input type="number" min="0" step="any" className="form-field" value={editForm.costPrice} onChange={(e) => setEditForm({ ...editForm, costPrice: e.target.value })} />
+            </label>
+            <label className="block">
+              <span className="form-label">Reorder level (Alert threshold)</span>
+              <input type="number" min="0" step="any" className="form-field" value={editForm.minimumStock} onChange={(e) => setEditForm({ ...editForm, minimumStock: e.target.value })} required />
+            </label>
+            <div className="flex justify-end gap-2 sm:col-span-2">
+              <SecondaryButton onClick={() => setEditTarget(null)}>Cancel</SecondaryButton>
+              <PrimaryButton type="submit" disabled={updateMutation.isPending}>
+                {updateMutation.isPending ? "Saving..." : "Save changes"}
+              </PrimaryButton>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
     </div>
   );
 }

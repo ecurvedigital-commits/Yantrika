@@ -258,9 +258,9 @@ export default function Pos() {
                 <p className="text-xs text-slate-500">Grand Total: {formatInr(completedSale.grandTotal)}</p>
               </div>
             </div>
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 shrink-0">
               <select
-                className="form-field max-w-[160px]"
+                className="form-field w-auto min-w-[155px]"
                 value={receiptMode}
                 onChange={(e) => setReceiptMode(e.target.value)}
                 aria-label="Receipt layout"
@@ -307,7 +307,7 @@ export default function Pos() {
             </div>
             <div className="mt-4 flex flex-col items-center">
               <img
-                src={api.barcode.imageUrl("order", completedSale.id, "svg")}
+                src={api.barcode.imageUrl("sale", completedSale.id, "svg")}
                 alt=""
                 className="hidden"
               />
