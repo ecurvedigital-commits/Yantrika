@@ -26,6 +26,12 @@ export default function Pos() {
   const [idemKey, setIdemKey] = useState(() => createIdempotencyKey("sale"));
   const [completedSale, setCompletedSale] = useState(null);
   const [receiptMode, setReceiptMode] = useState("80mm");
+  const [selectedProductBarcode, setSelectedProductBarcode] = useState("");
+
+  const productsQuery = useQuery({
+    queryKey: ["yantras", "pos-products"],
+    queryFn: () => api.yantras.list({ limit: 100 }),
+  });
 
   const recentSales = useQuery({
     queryKey: ["sales", "pos-recent"],
@@ -318,7 +324,7 @@ export default function Pos() {
       ) : (
         <div className="no-print grid gap-6 lg:grid-cols-[1fr_360px]">
           <div className="space-y-4">
-            <Panel className="p-4">
+            <Panel className="space-y-3 p-4">
               <form
                 className="flex flex-col gap-2.5 sm:flex-row"
                 onSubmit={(e) => {
@@ -334,7 +340,7 @@ export default function Pos() {
                     data-barcode-input="true"
                     value={scanInput}
                     onChange={(e) => setScanInput(e.target.value)}
-                    placeholder="Scan product barcode (F2) or type + Enter..."
+                    placeholder="Scan product or order barcode (F2) or type + Enter..."
                     aria-label="Scan product barcode"
                     className="form-field pl-11 text-base font-semibold"
                   />
@@ -344,6 +350,35 @@ export default function Pos() {
                   <Camera className="h-4 w-4" />
                 </SecondaryButton>
               </form>
+
+              {(productsQuery.data?.items || []).length > 0 ? (
+                <div className="flex flex-col gap-2 border-t border-slate-200/70 pt-3 sm:flex-row sm:items-center dark:border-slate-800">
+                  <select
+                    className="form-field flex-1 text-xs"
+                    value={selectedProductBarcode}
+                    onChange={(e) => setSelectedProductBarcode(e.target.value)}
+                    aria-label="Select product to add"
+                  >
+                    <option value="">-- Or pick any product to add to bill --</option>
+                    {(productsQuery.data?.items || []).map((p) => (
+                      <option key={p.id} value={p.barcode} disabled={(p.stock ?? 0) <= 0}>
+                        {p.name} ({p.barcode}) — {formatInr(p.sellingPrice ?? 0)} · Stock: {p.stock ?? 0} pcs
+                      </option>
+                    ))}
+                  </select>
+                  <SecondaryButton
+                    disabled={!selectedProductBarcode}
+                    onClick={() => {
+                      if (!selectedProductBarcode) return;
+                      handleBarcode(selectedProductBarcode);
+                      setSelectedProductBarcode("");
+                    }}
+                  >
+                    <Plus className="h-4 w-4" />
+                    Add product
+                  </SecondaryButton>
+                </div>
+              ) : null}
             </Panel>
 
             <Panel className="overflow-hidden">

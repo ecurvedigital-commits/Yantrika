@@ -1,6 +1,6 @@
 import { useState } from "react";
 import toast from "react-hot-toast";
-import { Barcode, Download, Printer, RefreshCw } from "lucide-react";
+import { Download, Printer, RefreshCw } from "lucide-react";
 import { useAuth } from "../context/AuthContext.jsx";
 import { api } from "../services/api.js";
 import { formatInr } from "../utils/sound.js";
@@ -88,11 +88,7 @@ export function BarcodeLabelModal({ itemType, id, code, barcode, name, spec, pri
           <div className="flex flex-wrap gap-2">
             <SecondaryButton onClick={() => handleGenerate("CODE128")} disabled={generating}>
               <RefreshCw className={`h-3.5 w-3.5 ${generating ? "animate-spin" : ""}`} />
-              New Code128
-            </SecondaryButton>
-            <SecondaryButton onClick={() => handleGenerate("EAN13")} disabled={generating}>
-              <Barcode className="h-3.5 w-3.5" />
-              New EAN-13
+              Regenerate Code128
             </SecondaryButton>
           </div>
         ) : (
