@@ -17,6 +17,8 @@ export default function Yantras() {
   const [editing, setEditing] = useState(null);
   const [detail, setDetail] = useState(null);
   const [qrTarget, setQrTarget] = useState(null);
+  const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState("");
   const [form, setForm] = useState({
     name: "",
     category: "Puja Yantra",
@@ -44,12 +46,18 @@ export default function Yantras() {
   };
 
   const saveMutation = useMutation({
-    mutationFn: (payload) => (editing ? api.yantras.update(editing.id, payload) : api.yantras.create(payload)),
+    mutationFn: async (payload) => {
+      const res = editing ? await api.yantras.update(editing.id, payload) : await api.yantras.create(payload);
+      if (imageFile) await api.yantras.uploadImage(res.yantra.id, imageFile);
+      return res;
+    },
     onSuccess: (res) => {
       toast.success(`Saved ${res.yantra.name}`);
       invalidate();
       setShowForm(false);
       setEditing(null);
+      setImageFile(null);
+      setImagePreview("");
     },
     onError: (err) => toast.error(err.message),
   });
@@ -70,6 +78,8 @@ export default function Yantras() {
 
   const openNew = () => {
     setEditing(null);
+    setImageFile(null);
+    setImagePreview("");
     setForm({
       name: "",
       category: "Puja Yantra",
@@ -85,6 +95,8 @@ export default function Yantras() {
 
   const openEdit = (y) => {
     setEditing(y);
+    setImageFile(null);
+    setImagePreview(y.image ? api.imageUrl(y.image) : "");
     setForm({
       name: y.name,
       category: y.category || "Puja Yantra",
@@ -309,6 +321,24 @@ export default function Yantras() {
                   value={form.description}
                   onChange={(e) => setForm({ ...form, description: e.target.value })}
                 />
+              </label>
+              <label className="block sm:col-span-2">
+                <span className="form-label">Product Photo (optional, JPEG/PNG/WebP, max 5 MB)</span>
+                <div className="flex items-center gap-3">
+                  {imagePreview ? (
+                    <img src={imagePreview} alt="Yantra preview" className="h-14 w-14 rounded-xl object-cover border border-slate-200" />
+                  ) : null}
+                  <input
+                    type="file"
+                    accept="image/jpeg,image/png,image/webp,image/avif"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0] || null;
+                      setImageFile(file);
+                      setImagePreview(file ? URL.createObjectURL(file) : editing?.image ? api.imageUrl(editing.image) : "");
+                    }}
+                    className="block w-full text-xs text-slate-500 file:mr-3 file:rounded-xl file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-semibold file:text-indigo-700"
+                  />
+                </div>
               </label>
             </div>
 

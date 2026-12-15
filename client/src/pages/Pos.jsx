@@ -35,7 +35,12 @@ export default function Pos() {
       const res = await api.barcode.resolve(code);
       if (res.type === "order") {
         beepError();
-        toast.error("Order barcodes cannot be billed in POS. Scan a Material or Yantra barcode.");
+        toast.error("Order barcodes cannot be billed in POS. Complete the order first, then scan the finished product (PRD-...) barcode.");
+        return;
+      }
+      if (res.type === "material") {
+        beepError();
+        toast.error(`${res.item.name} is a raw material (buy-only). Scan a finished product (PRD-...) barcode to sell.`);
         return;
       }
       const { item, itemType } = res;

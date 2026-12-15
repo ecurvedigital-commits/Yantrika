@@ -1,5 +1,4 @@
 import { nextCode } from "../models/Counter.js";
-import { Material } from "../models/Material.js";
 import { Sale } from "../models/Sale.js";
 import { Yantra } from "../models/Yantra.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -24,26 +23,27 @@ export async function createSale(data, ctx) {
     let taxTotal = 0;
 
     for (const line of lines) {
-      const Model = line.itemType === "Yantra" ? Yantra : Material;
-      const item = await Model.findOne(
+      if (line.itemType !== "Yantra") {
+        throw ApiError.badRequest("Raw materials cannot be sold in POS. Only finished products (Yantras) can be sold.");
+      }
+      const item = await Yantra.findOne(
         { _id: line.itemId, archivedAt: null },
-        { name: 1, unit: 1, barcode: 1, sellingPrice: 1, taxPercent: 1 },
+        { name: 1, barcode: 1, sellingPrice: 1, taxPercent: 1 },
       )
         .session(session)
         .lean();
-      if (!item) throw ApiError.notFound(`${line.itemType} not found`);
+      if (!item) throw ApiError.notFound("Product not found");
 
       await applyMovementInSession(
         session,
         {
-          itemType: line.itemType,
-          materialId: line.itemType === "Material" ? item._id : null,
-          yantraId: line.itemType === "Yantra" ? item._id : null,
+          itemType: "Yantra",
+          yantraId: item._id,
           type: "OUTBOUND",
           quantity: line.qty,
           refType: "Sale",
           note: `Sale ${invoiceNumber}`,
-          idempotencyKey: `${idempotencyKey}:${line.itemType}:${item._id}`,
+          idempotencyKey: `${idempotencyKey}:Yantra:${item._id}`,
         },
         ctx,
       );

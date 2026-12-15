@@ -32,6 +32,7 @@ export default function Materials() {
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState(BLANK);
   const [imageFile, setImageFile] = useState(null);
+  const [imagePreview, setImagePreview] = useState("");
   const [receiveTarget, setReceiveTarget] = useState(null);
   const [receiveQty, setReceiveQty] = useState("10");
   const [receiveNote, setReceiveNote] = useState("");
@@ -68,6 +69,7 @@ export default function Materials() {
       setShowAdd(false);
       setForm(BLANK);
       setImageFile(null);
+      setImagePreview("");
       setQrTarget({
         itemType: "Material",
         id: m.id,
@@ -413,17 +415,6 @@ export default function Materials() {
               />
             </label>
             <label className="block">
-              <span className="form-label">Selling price (INR)</span>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                className="form-field"
-                value={form.sellingPrice}
-                onChange={(e) => setForm({ ...form, sellingPrice: e.target.value })}
-              />
-            </label>
-            <label className="block">
               <span className="form-label">Opening quantity</span>
               <input
                 type="number"
@@ -473,13 +464,22 @@ export default function Materials() {
               />
             </label>
             <label className="block sm:col-span-2">
-              <span className="form-label">Photo (optional, JPEG/PNG/WebP, max 5 MB)</span>
-              <input
-                type="file"
-                accept="image/jpeg,image/png,image/webp,image/avif"
-                onChange={(e) => setImageFile(e.target.files?.[0] || null)}
-                className="block w-full text-xs text-slate-500 file:mr-3 file:rounded-xl file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-semibold file:text-indigo-700"
-              />
+              <span className="form-label">Material Photo (optional, JPEG/PNG/WebP, max 5 MB)</span>
+              <div className="flex items-center gap-3">
+                {imagePreview ? (
+                  <img src={imagePreview} alt="Preview" className="h-14 w-14 rounded-xl object-cover border border-slate-200" />
+                ) : null}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp,image/avif"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0] || null;
+                    setImageFile(file);
+                    setImagePreview(file ? URL.createObjectURL(file) : "");
+                  }}
+                  className="block w-full text-xs text-slate-500 file:mr-3 file:rounded-xl file:border-0 file:bg-indigo-50 file:px-3 file:py-2 file:font-semibold file:text-indigo-700"
+                />
+              </div>
             </label>
             <div className="flex justify-end gap-2 sm:col-span-2">
               <SecondaryButton onClick={() => setShowAdd(false)}>Cancel</SecondaryButton>

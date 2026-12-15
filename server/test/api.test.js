@@ -336,34 +336,49 @@ describe("Barcode System, Goods Receipt, POS Sale & Rollback", () => {
     expect(svgRes.headers["content-type"]).toContain("image/svg+xml");
   });
 
-  it("posts GoodsReceipt, rolls back failed multi-line Sale, and voids Sale restoring stock", async () => {
+  it("posts GoodsReceipt, rejects selling raw materials, rolls back failed multi-line Sale, and voids Sale restoring stock", async () => {
     const admin = await loginAgent("ADM001", "Pass@12345");
     const m1 = (
       await admin.agent
         .post("/api/v1/materials")
         .set("X-CSRF-Token", admin.csrf)
-        .send({ name: "Item A", unit: "pcs", sellingPrice: 100, taxPercent: 18, stock: 0 })
-    ).body.material;
-    const m2 = (
-      await admin.agent
-        .post("/api/v1/materials")
-        .set("X-CSRF-Token", admin.csrf)
-        .send({ name: "Item B", unit: "pcs", sellingPrice: 50, taxPercent: 18, stock: 0 })
+        .send({ name: "Item A", unit: "pcs", costPrice: 50, stock: 0 })
     ).body.material;
 
-    // Receive via GRN
+    // Receive material via GRN
     const grn = await admin.agent
       .post("/api/v1/receipts")
       .set("X-CSRF-Token", admin.csrf)
       .send({
         supplier: "Shree Metals",
         idempotencyKey: "grn-test-001",
-        lines: [
-          { itemType: "Material", itemId: m1.id, qty: 10 },
-          { itemType: "Material", itemId: m2.id, qty: 2 },
-        ],
+        lines: [{ itemType: "Material", itemId: m1.id, qty: 10 }],
       });
     expect(grn.status).toBe(201);
+
+    // Selling a raw Material in POS is blocked
+    const matSale = await admin.agent
+      .post("/api/v1/sales")
+      .set("X-CSRF-Token", admin.csrf)
+      .send({
+        idempotencyKey: "sale-mat-blocked",
+        lines: [{ itemType: "Material", itemId: m1.id, qty: 1 }],
+      });
+    expect(matSale.status).toBe(400);
+
+    // Finished Yantra products for POS
+    const y1 = (
+      await admin.agent
+        .post("/api/v1/yantras")
+        .set("X-CSRF-Token", admin.csrf)
+        .send({ name: "Yantra A", sellingPrice: 100, taxPercent: 18, stock: 10, materials: [{ materialId: m1.id, quantity: 1 }] })
+    ).body.yantra;
+    const y2 = (
+      await admin.agent
+        .post("/api/v1/yantras")
+        .set("X-CSRF-Token", admin.csrf)
+        .send({ name: "Yantra B", sellingPrice: 50, taxPercent: 18, stock: 2, materials: [{ materialId: m1.id, quantity: 1 }] })
+    ).body.yantra;
 
     // Multi-line sale where line 2 is short (qty 5 > 2) must roll back line 1 too
     const failedSale = await admin.agent
@@ -372,24 +387,24 @@ describe("Barcode System, Goods Receipt, POS Sale & Rollback", () => {
       .send({
         idempotencyKey: "sale-rollback-001",
         lines: [
-          { itemType: "Material", itemId: m1.id, qty: 3 },
-          { itemType: "Material", itemId: m2.id, qty: 5 },
+          { itemType: "Yantra", itemId: y1.id, qty: 3 },
+          { itemType: "Yantra", itemId: y2.id, qty: 5 },
         ],
       });
     expect(failedSale.status).toBe(409);
 
-    const m1AfterFail = await Material.findById(m1.id).lean();
-    expect(m1AfterFail.stock).toBe(10);
+    const y1AfterFail = await Yantra.findById(y1.id).lean();
+    expect(y1AfterFail.stock).toBe(10);
 
-    // Valid sale succeeds and voiding restores stock
+    // Valid sale succeeds and voiding restores finished product stock
     const okSale = await admin.agent
       .post("/api/v1/sales")
       .set("X-CSRF-Token", admin.csrf)
       .send({
         idempotencyKey: "sale-ok-001",
         lines: [
-          { itemType: "Material", itemId: m1.id, qty: 4 },
-          { itemType: "Material", itemId: m2.id, qty: 1 },
+          { itemType: "Yantra", itemId: y1.id, qty: 4 },
+          { itemType: "Yantra", itemId: y2.id, qty: 1 },
         ],
       });
     expect(okSale.status).toBe(201);
@@ -402,30 +417,7 @@ describe("Barcode System, Goods Receipt, POS Sale & Rollback", () => {
     expect(voidRes.status).toBe(200);
     expect(voidRes.body.sale.status).toBe("VOIDED");
 
-    const m1Restored = await Material.findById(m1.id).lean();
-    expect(m1Restored.stock).toBe(10);
-
-    // Selling a finished Yantra (which has no unit field) succeeds with default unit "pcs"
-    const yantra = (
-      await admin.agent
-        .post("/api/v1/yantras")
-        .set("X-CSRF-Token", admin.csrf)
-        .send({
-          name: "POS Yantra",
-          sellingPrice: 1000,
-          taxPercent: 12,
-          stock: 5,
-          materials: [{ materialId: m1.id, quantity: 1 }],
-        })
-    ).body.yantra;
-    const yantraSale = await admin.agent
-      .post("/api/v1/sales")
-      .set("X-CSRF-Token", admin.csrf)
-      .send({
-        idempotencyKey: "sale-yantra-001",
-        lines: [{ itemType: "Yantra", itemId: yantra.id, qty: 2 }],
-      });
-    expect(yantraSale.status).toBe(201);
-    expect(yantraSale.body.sale.grandTotal).toBe(2240);
+    const y1Restored = await Yantra.findById(y1.id).lean();
+    expect(y1Restored.stock).toBe(10);
   });
 });
