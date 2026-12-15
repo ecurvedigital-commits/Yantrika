@@ -20,7 +20,7 @@ export default function Login() {
   const [submitting, setSubmitting] = useState(false);
 
   if (user) {
-    const fallback = user.role === "dealer" ? "/scan" : "/dashboard";
+    const fallback = user.role === "dealer" ? "/receive" : "/dashboard";
     return <Navigate to={location.state?.from || fallback} replace />;
   }
 
@@ -35,7 +35,7 @@ export default function Login() {
     try {
       const signedIn = await login(identifier.trim(), password);
       toast.success(`Welcome back, ${signedIn.name}`);
-      const target = location.state?.from || (signedIn.role === "dealer" ? "/scan" : "/dashboard");
+      const target = location.state?.from || (signedIn.role === "dealer" ? "/receive" : "/dashboard");
       navigate(target, { replace: true });
     } catch (err) {
       setError(err.message || "Unable to sign in.");

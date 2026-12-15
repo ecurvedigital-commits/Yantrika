@@ -1,7 +1,9 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { lottieAnimations } from "../data/lottieAnimations.js";
 
-const Lottie = lazy(() => import("lottie-react"));
+const Lottie = lazy(() =>
+  import("lottie-react").then((mod) => ({ default: mod.Lottie || mod.default })),
+);
 
 export function LottieBadge({ type = "spinner", className = "h-14 w-14", loop = true, fallback = null }) {
   const [reducedMotion, setReducedMotion] = useState(
