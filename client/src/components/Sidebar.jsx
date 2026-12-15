@@ -28,9 +28,9 @@ import { YantrikaLogo } from "./YantrikaLogo.jsx";
 
 const NAV_ITEMS = [
   { to: "/dashboard", label: "Overview", icon: LayoutDashboard, tone: "indigo", roles: ["admin", "manager", "cashier", "dealer"] },
-  { to: "/pos", label: "POS Billing", icon: ShoppingCart, tone: "emerald", roles: ["admin", "manager", "cashier", "dealer"] },
-  { to: "/receive", label: "Stock IN (GRN)", icon: PackagePlus, tone: "sky", roles: ["admin", "manager", "cashier", "dealer"] },
-  { to: "/lookup", label: "Barcode Lookup", icon: Search, tone: "indigo", roles: ["admin", "manager", "cashier", "dealer"] },
+  { to: "/pos", label: "POS Billing (Sell)", icon: ShoppingCart, tone: "emerald", roles: ["admin", "manager", "cashier", "dealer"] },
+  { to: "/receive", label: "Receive Stock (GRN)", icon: PackagePlus, tone: "sky", roles: ["admin", "manager", "cashier", "dealer"] },
+  { to: "/lookup", label: "Scan & Lookup", icon: Search, tone: "indigo", roles: ["admin", "manager", "cashier", "dealer"] },
   { to: "/materials", label: "Materials", icon: Boxes, tone: "emerald", roles: ["admin", "manager", "cashier", "dealer"] },
   { to: "/products", label: "Products & Stock", icon: Sparkles, tone: "emerald", roles: ["admin", "manager", "cashier", "dealer"] },
   { to: "/yantras", label: "Yantras & BOM", icon: Sparkles, tone: "indigo", roles: ["admin", "manager", "cashier", "dealer"] },
@@ -39,7 +39,7 @@ const NAV_ITEMS = [
   { to: "/sales", label: "Sales History", icon: Receipt, tone: "emerald", roles: ["admin", "manager", "cashier", "dealer"] },
   { to: "/receipts", label: "Goods Receipts", icon: PackagePlus, tone: "sky", roles: ["admin", "manager", "cashier", "dealer"] },
   { to: "/movements", label: "Movements", icon: ArrowLeftRight, tone: "sky", roles: ["admin", "manager", "cashier", "dealer"] },
-  { to: "/stocktake", label: "Stocktake", icon: ClipboardCheck, tone: "amber", roles: ["admin", "manager"] },
+  { to: "/stocktake", label: "Physical Stock Count", icon: ClipboardCheck, tone: "amber", roles: ["admin", "manager"] },
   { to: "/labels", label: "Barcode Labels", icon: Barcode, tone: "slate", roles: ["admin", "manager"] },
   { to: "/settings/scanner-test", label: "Scanner Test", icon: Barcode, tone: "sky", roles: ["admin", "manager", "cashier", "dealer"] },
   { to: "/users", label: "Team & Roles", icon: Users, tone: "indigo", roles: ["admin"] },

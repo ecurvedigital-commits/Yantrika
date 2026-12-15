@@ -1,5 +1,5 @@
 import { useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { Barcode, Camera, CheckCircle2, PackagePlus, Plus, Trash2 } from "lucide-react";
 import { BubbleIcon } from "../components/BubbleIcon.jsx";
@@ -91,6 +91,11 @@ export default function Receive() {
 
   useBarcodeScanner({ onScan: handleBarcode, enabled: !unknownCode && !showCamera });
 
+  const recentReceipts = useQuery({
+    queryKey: ["receipts", "recent"],
+    queryFn: () => api.receipts.list({ limit: 8 }),
+  });
+
   const receiptMutation = useMutation({
     mutationFn: (payload) => api.receipts.create(payload),
     onSuccess: (res) => {
@@ -105,6 +110,7 @@ export default function Receive() {
       queryClient.invalidateQueries({ queryKey: ["yantras"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       queryClient.invalidateQueries({ queryKey: ["alerts"] });
+      queryClient.invalidateQueries({ queryKey: ["receipts"] });
       toast.success(`Posted ${res.receipt.grnNumber}`);
     },
     onError: (err) => {
@@ -129,9 +135,9 @@ export default function Receive() {
   return (
     <div className="mx-auto max-w-6xl space-y-6 p-4 sm:p-8">
       <PageHeader
-        eyebrow="Goods Receipt (GRN)"
-        title="Stock IN / Receive"
-        description="Scan incoming material or product barcodes with your USB/Bluetooth scanner to build and post a Goods Receipt."
+        eyebrow="Purchase & Stock IN (GRN)"
+        title="Receive Stock from Suppliers"
+        description="Scan purchased raw material barcodes (MAT-xxxxxx) with your scanner to record a Goods Receipt and add stock."
         action={
           <div className="flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3.5 py-1.5 text-xs font-bold text-emerald-700 dark:text-emerald-300">
             <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-500" />
@@ -328,6 +334,33 @@ export default function Receive() {
       </div>
 
       {showCamera ? <CameraBarcodeModal onDetected={handleBarcode} onClose={() => setShowCamera(false)} /> : null}
+
+      <Panel className="overflow-hidden">
+        <div className="border-b border-slate-200/70 px-5 py-3.5 dark:border-slate-800">
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white">Recent Received Stock &amp; Barcodes</h2>
+        </div>
+        <div className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+          {(recentReceipts.data?.items || []).map((r) => (
+            <div key={r.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs">
+              <div>
+                <span className="font-mono font-bold text-emerald-600">{r.grnNumber}</span>
+                <span className="ml-2 text-slate-500">{new Date(r.createdAt).toLocaleString("en-IN")}</span>
+                {r.supplier ? <span className="ml-2 font-semibold">· {r.supplier}</span> : null}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {(r.lines || []).map((l, i) => (
+                  <span key={i} className="rounded-lg bg-slate-100 px-2 py-0.5 font-semibold dark:bg-slate-800">
+                    {l.name} ({l.barcode}) × {l.qty} {l.unit}
+                  </span>
+                ))}
+              </div>
+            </div>
+          ))}
+          {(recentReceipts.data?.items || []).length === 0 ? (
+            <p className="py-6 text-center text-xs text-slate-400">No previous receipts yet.</p>
+          ) : null}
+        </div>
+      </Panel>
 
       {unknownCode ? (
         <Modal

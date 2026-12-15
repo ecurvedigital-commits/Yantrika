@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { Barcode, Camera, CheckCircle2, Minus, Plus, Printer, ShoppingCart, Trash2 } from "lucide-react";
 import { useSearchParams } from "react-router-dom";
@@ -26,6 +26,11 @@ export default function Pos() {
   const [idemKey, setIdemKey] = useState(() => createIdempotencyKey("sale"));
   const [completedSale, setCompletedSale] = useState(null);
   const [receiptMode, setReceiptMode] = useState("80mm");
+
+  const recentSales = useQuery({
+    queryKey: ["sales", "pos-recent"],
+    queryFn: () => api.sales.list({ limit: 6 }),
+  });
 
   const handleBarcode = useCallback(async (raw) => {
     const code = raw.trim();
@@ -474,6 +479,34 @@ export default function Pos() {
       )}
 
       {showCamera ? <CameraBarcodeModal onDetected={handleBarcode} onClose={() => setShowCamera(false)} /> : null}
+
+      <Panel className="no-print overflow-hidden">
+        <div className="border-b border-slate-200/70 px-5 py-3.5 dark:border-slate-800">
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white">Recent POS Invoices &amp; Order Dispatches</h2>
+        </div>
+        <div className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+          {(recentSales.data?.items || []).map((s) => (
+            <div key={s.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs">
+              <div>
+                <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">{s.invoiceNumber}</span>
+                <span className="ml-2 font-semibold">{s.customerName}</span>
+                <span className="ml-2 text-slate-400">· {new Date(s.createdAt).toLocaleString("en-IN")}</span>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                {(s.lines || []).map((l, i) => (
+                  <span key={i} className="rounded-lg bg-slate-100 px-2 py-0.5 font-semibold dark:bg-slate-800">
+                    {l.name} × {l.qty}
+                  </span>
+                ))}
+                <span className="font-extrabold text-slate-900 dark:text-white">{formatInr(s.grandTotal)}</span>
+              </div>
+            </div>
+          ))}
+          {(recentSales.data?.items || []).length === 0 ? (
+            <p className="py-6 text-center text-xs text-slate-400">No previous POS bills yet.</p>
+          ) : null}
+        </div>
+      </Panel>
     </div>
   );
 }

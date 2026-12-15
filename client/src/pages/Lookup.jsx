@@ -1,6 +1,7 @@
 import { useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { Barcode, Camera, Search } from "lucide-react";
+import { Barcode, Camera, History, Search } from "lucide-react";
 import { CameraBarcodeModal } from "../components/CameraBarcodeModal.jsx";
 import { PageHeader, Panel, PrimaryButton, SecondaryButton } from "../components/PageHeader.jsx";
 import { useBarcodeScanner } from "../hooks/useBarcodeScanner.js";
@@ -10,8 +11,14 @@ import { beepError, beepSuccess, formatInr } from "../utils/sound.js";
 export default function Lookup() {
   const [code, setCode] = useState("");
   const [result, setResult] = useState(null);
+  const [scanHistory, setScanHistory] = useState([]);
   const [loading, setLoading] = useState(false);
   const [showCamera, setShowCamera] = useState(false);
+
+  const recentOrders = useQuery({
+    queryKey: ["orders", "lookup-recent"],
+    queryFn: () => api.orders.list({ limit: 8 }),
+  });
 
   const lookup = async (raw) => {
     const trimmed = raw.trim();
@@ -22,6 +29,16 @@ export default function Lookup() {
       const data = await api.barcode.resolve(trimmed);
       beepSuccess();
       setResult(data);
+      setScanHistory((prev) => [
+        {
+          id: `${Date.now()}-${trimmed}`,
+          code: trimmed,
+          type: data.type,
+          name: data.item.name || data.item.orderNumber,
+          at: new Date().toLocaleTimeString("en-IN"),
+        },
+        ...prev.filter((h) => h.code !== trimmed).slice(0, 9),
+      ]);
     } catch (err) {
       beepError();
       setResult(null);
@@ -156,6 +173,60 @@ export default function Lookup() {
       ) : null}
 
       {showCamera ? <CameraBarcodeModal onDetected={lookup} onClose={() => setShowCamera(false)} /> : null}
+
+      <div className="grid gap-6 md:grid-cols-2">
+        <Panel className="overflow-hidden">
+          <div className="flex items-center gap-2 border-b border-slate-200/70 px-5 py-3.5 dark:border-slate-800">
+            <History className="h-4 w-4 text-indigo-500" />
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">Recent Barcode Scans</h2>
+          </div>
+          <div className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+            {scanHistory.map((h) => (
+              <button
+                key={h.id}
+                type="button"
+                onClick={() => lookup(h.code)}
+                className="flex w-full items-center justify-between px-5 py-3 text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-900/50"
+              >
+                <div>
+                  <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">{h.code}</span>
+                  <span className="ml-2 font-semibold text-slate-700 dark:text-slate-200">{h.name}</span>
+                </div>
+                <span className="text-slate-400">{h.at}</span>
+              </button>
+            ))}
+            {scanHistory.length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-400">Scan a barcode above to build scan history.</p>
+            ) : null}
+          </div>
+        </Panel>
+
+        <Panel className="overflow-hidden">
+          <div className="border-b border-slate-200/70 px-5 py-3.5 dark:border-slate-800">
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">Previous Orders (Click to Inspect)</h2>
+          </div>
+          <div className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+            {(recentOrders.data?.items || []).map((o) => (
+              <button
+                key={o.id}
+                type="button"
+                onClick={() => lookup(o.barcode || o.orderNumber)}
+                className="flex w-full items-center justify-between px-5 py-3 text-left text-xs hover:bg-slate-50 dark:hover:bg-slate-900/50"
+              >
+                <div>
+                  <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">{o.orderNumber}</span>
+                  <span className="ml-2 font-semibold text-slate-700 dark:text-slate-200">
+                    {o.yantra?.name} × {o.quantity}
+                  </span>
+                </div>
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                  {o.status}
+                </span>
+              </button>
+            ))}
+          </div>
+        </Panel>
+      </div>
     </div>
   );
 }

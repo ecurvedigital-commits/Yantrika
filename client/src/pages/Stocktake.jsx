@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
 import { Barcode, ClipboardCheck } from "lucide-react";
 import { PageHeader, Panel, PrimaryButton } from "../components/PageHeader.jsx";
@@ -36,6 +36,11 @@ export default function Stocktake() {
 
   useBarcodeScanner({ onScan: lookup });
 
+  const recentAdjustments = useQuery({
+    queryKey: ["movements", "adjustments"],
+    queryFn: () => api.movements.list({ type: "ADJUSTMENT", limit: 10 }),
+  });
+
   const adjustMutation = useMutation({
     mutationFn: (payload) => api.stocktake(payload),
     onSuccess: (res) => {
@@ -55,8 +60,8 @@ export default function Stocktake() {
     <div className="mx-auto max-w-3xl space-y-6 p-4 sm:p-8">
       <PageHeader
         eyebrow="Audit & Reconciliation"
-        title="Stock Adjustment (Stocktake)"
-        description="Scan an item and enter the physical count; the system records an ADJUSTMENT movement."
+        title="Physical Stock Count"
+        description="Scan an item barcode and enter the actual physical count on your shelf; the system updates stock with an adjustment log."
       />
 
       <Panel className="p-5">
@@ -77,7 +82,32 @@ export default function Stocktake() {
               placeholder="Scan item barcode..."
               className="form-field pl-11"
             />
-          </div>
+            <Panel className="overflow-hidden">
+        <div className="border-b border-slate-200/70 px-5 py-3.5 dark:border-slate-800">
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white">Recent Physical Count Adjustments</h2>
+        </div>
+        <div className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+          {(recentAdjustments.data?.items || []).map((a) => (
+            <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs">
+              <div>
+                <span className="font-bold text-slate-900 dark:text-white">{a.item?.name}</span>
+                <span className="ml-2 font-mono text-slate-500">{a.item?.barcode}</span>
+                <span className="ml-2 text-slate-400">· {new Date(a.createdAt).toLocaleString("en-IN")}</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className={`font-extrabold ${a.quantity >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                  {a.quantity >= 0 ? `+${a.quantity}` : a.quantity} {a.item?.unit}
+                </span>
+                <span className="text-slate-500">Bal: {a.balanceAfter}</span>
+              </div>
+            </div>
+          ))}
+          {(recentAdjustments.data?.items || []).length === 0 ? (
+            <p className="py-6 text-center text-xs text-slate-400">No physical stock adjustments recorded yet.</p>
+          ) : null}
+        </div>
+      </Panel>
+    </div>
           <PrimaryButton type="submit">Find</PrimaryButton>
         </form>
       </Panel>
@@ -92,7 +122,32 @@ export default function Stocktake() {
             <p className="text-xs text-slate-500">
               System stock: <strong>{target.item.stock}</strong> {target.item.unit || "pcs"}
             </p>
-          </div>
+            <Panel className="overflow-hidden">
+        <div className="border-b border-slate-200/70 px-5 py-3.5 dark:border-slate-800">
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white">Recent Physical Count Adjustments</h2>
+        </div>
+        <div className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+          {(recentAdjustments.data?.items || []).map((a) => (
+            <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs">
+              <div>
+                <span className="font-bold text-slate-900 dark:text-white">{a.item?.name}</span>
+                <span className="ml-2 font-mono text-slate-500">{a.item?.barcode}</span>
+                <span className="ml-2 text-slate-400">· {new Date(a.createdAt).toLocaleString("en-IN")}</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className={`font-extrabold ${a.quantity >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                  {a.quantity >= 0 ? `+${a.quantity}` : a.quantity} {a.item?.unit}
+                </span>
+                <span className="text-slate-500">Bal: {a.balanceAfter}</span>
+              </div>
+            </div>
+          ))}
+          {(recentAdjustments.data?.items || []).length === 0 ? (
+            <p className="py-6 text-center text-xs text-slate-400">No physical stock adjustments recorded yet.</p>
+          ) : null}
+        </div>
+      </Panel>
+    </div>
 
           <form
             className="space-y-4"
@@ -131,6 +186,31 @@ export default function Stocktake() {
           </form>
         </Panel>
       ) : null}
+      <Panel className="overflow-hidden">
+        <div className="border-b border-slate-200/70 px-5 py-3.5 dark:border-slate-800">
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white">Recent Physical Count Adjustments</h2>
+        </div>
+        <div className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+          {(recentAdjustments.data?.items || []).map((a) => (
+            <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs">
+              <div>
+                <span className="font-bold text-slate-900 dark:text-white">{a.item?.name}</span>
+                <span className="ml-2 font-mono text-slate-500">{a.item?.barcode}</span>
+                <span className="ml-2 text-slate-400">· {new Date(a.createdAt).toLocaleString("en-IN")}</span>
+              </div>
+              <div className="flex items-center gap-3">
+                <span className={`font-extrabold ${a.quantity >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                  {a.quantity >= 0 ? `+${a.quantity}` : a.quantity} {a.item?.unit}
+                </span>
+                <span className="text-slate-500">Bal: {a.balanceAfter}</span>
+              </div>
+            </div>
+          ))}
+          {(recentAdjustments.data?.items || []).length === 0 ? (
+            <p className="py-6 text-center text-xs text-slate-400">No physical stock adjustments recorded yet.</p>
+          ) : null}
+        </div>
+      </Panel>
     </div>
   );
 }
