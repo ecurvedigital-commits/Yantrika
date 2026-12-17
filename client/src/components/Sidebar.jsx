@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import {
   AlertTriangle,
   ArrowLeftRight,
+  BarChart3,
   Barcode,
   Boxes,
   ClipboardCheck,
@@ -12,14 +13,17 @@ import {
   PackagePlus,
   Receipt,
   Search,
+  ShoppingBag,
   ShoppingCart,
   Sparkles,
   Sun,
+  UserCheck,
   Users,
   Wifi,
   WifiOff,
 } from "lucide-react";
 import { NavLink } from "react-router-dom";
+import { hasTabAccess } from "../config/permissions.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { useTheme } from "../context/ThemeContext.jsx";
 import { api } from "../services/api.js";
@@ -27,22 +31,25 @@ import { BubbleIcon } from "./BubbleIcon.jsx";
 import { YantrikaLogo } from "./YantrikaLogo.jsx";
 
 const NAV_ITEMS = [
-  { to: "/dashboard", label: "Overview", icon: LayoutDashboard, tone: "indigo", roles: ["admin", "manager", "cashier", "dealer"] },
-  { to: "/pos", label: "POS Billing (Sell)", icon: ShoppingCart, tone: "emerald", roles: ["admin", "manager", "cashier", "dealer"] },
-  { to: "/receive", label: "Receive Stock (GRN)", icon: PackagePlus, tone: "sky", roles: ["admin", "manager", "cashier", "dealer"] },
-  { to: "/lookup", label: "Scan & Lookup", icon: Search, tone: "indigo", roles: ["admin", "manager", "cashier", "dealer"] },
-  { to: "/materials", label: "Materials", icon: Boxes, tone: "emerald", roles: ["admin", "manager", "cashier", "dealer"] },
-  { to: "/products", label: "Products & Stock", icon: Sparkles, tone: "emerald", roles: ["admin", "manager", "cashier", "dealer"] },
-  { to: "/yantras", label: "Yantras & BOM", icon: Sparkles, tone: "indigo", roles: ["admin", "manager", "cashier", "dealer"] },
-  { to: "/orders", label: "Orders", icon: ClipboardList, tone: "amber", roles: ["admin", "manager", "cashier", "dealer"] },
-  { to: "/alerts", label: "Alerts", icon: AlertTriangle, tone: "rose", roles: ["admin", "manager", "cashier", "dealer"] },
-  { to: "/sales", label: "Sales History", icon: Receipt, tone: "emerald", roles: ["admin", "manager", "cashier", "dealer"] },
-  { to: "/receipts", label: "Goods Receipts", icon: PackagePlus, tone: "sky", roles: ["admin", "manager", "cashier", "dealer"] },
-  { to: "/movements", label: "Movements", icon: ArrowLeftRight, tone: "sky", roles: ["admin", "manager", "cashier", "dealer"] },
-  { to: "/stocktake", label: "Physical Stock Count", icon: ClipboardCheck, tone: "amber", roles: ["admin", "manager"] },
-  { to: "/labels", label: "Barcode Labels", icon: Barcode, tone: "slate", roles: ["admin", "manager"] },
-  { to: "/settings/scanner-test", label: "Scanner Test", icon: Barcode, tone: "sky", roles: ["admin", "manager", "cashier", "dealer"] },
-  { to: "/users", label: "Team & Roles", icon: Users, tone: "indigo", roles: ["admin"] },
+  { to: "/dashboard", tab: "dashboard", label: "Overview", icon: LayoutDashboard, tone: "indigo" },
+  { to: "/pos", tab: "pos", label: "POS Billing (Sell)", icon: ShoppingCart, tone: "emerald" },
+  { to: "/receive", tab: "receive", label: "Receive Stock (GRN)", icon: PackagePlus, tone: "sky" },
+  { to: "/lookup", tab: "lookup", label: "Scan & Lookup", icon: Search, tone: "indigo" },
+  { to: "/materials", tab: "materials", label: "Materials", icon: Boxes, tone: "emerald" },
+  { to: "/products", tab: "products", label: "Products & Stock", icon: Sparkles, tone: "emerald" },
+  { to: "/yantras", tab: "yantras", label: "Yantras & BOM", icon: Sparkles, tone: "indigo" },
+  { to: "/orders", tab: "orders", label: "Production Orders", icon: ClipboardList, tone: "amber" },
+  { to: "/customers", tab: "customers", label: "Customers", icon: UserCheck, tone: "sky" },
+  { to: "/customer-orders", tab: "orders", label: "Customer Orders", icon: ShoppingBag, tone: "indigo" },
+  { to: "/analytics/customers", tab: "customer_analytics", label: "Customer Analytics", icon: BarChart3, tone: "emerald" },
+  { to: "/alerts", tab: "alerts", label: "Alerts", icon: AlertTriangle, tone: "rose" },
+  { to: "/sales", tab: "sales", label: "Sales History", icon: Receipt, tone: "emerald" },
+  { to: "/receipts", tab: "receipts", label: "Goods Receipts", icon: PackagePlus, tone: "sky" },
+  { to: "/movements", tab: "movements", label: "Movements", icon: ArrowLeftRight, tone: "sky" },
+  { to: "/stocktake", tab: "stocktake", label: "Stock Adjustment", icon: ClipboardCheck, tone: "amber" },
+  { to: "/labels", tab: "labels", label: "Barcode Labels", icon: Barcode, tone: "slate" },
+  { to: "/settings/scanner-test", tab: "scanner_test", label: "Scanner Test", icon: Barcode, tone: "sky" },
+  { to: "/users", tab: "users", label: "Team & Roles", icon: Users, tone: "indigo" },
 ];
 
 export function Sidebar({ onNavigate }) {
@@ -57,7 +64,7 @@ export function Sidebar({ onNavigate }) {
   });
 
   const isOnline = health.isSuccess && !health.isError;
-  const visibleItems = NAV_ITEMS.filter((item) => item.roles.includes(user?.role));
+  const visibleItems = NAV_ITEMS.filter((item) => hasTabAccess(user, item.tab));
 
   return (
     <aside className="no-print flex h-full flex-col justify-between overflow-y-auto border-r border-slate-200/70 bg-white/75 p-4 backdrop-blur-xl dark:border-slate-800/80 dark:bg-slate-950/80">

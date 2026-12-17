@@ -1,7 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { Barcode, Boxes, History, ImagePlus, LayoutGrid, List, PackagePlus, Pencil, Plus, Search } from "lucide-react";
+import { Barcode, Boxes, History, ImagePlus, LayoutGrid, List, PackagePlus, Pencil, Plus, RotateCcw, Search, Trash2 } from "lucide-react";
+import { cleanUnit } from "../utils/sound.js";
 import { BarcodeLabelModal } from "../components/BarcodeLabelModal.jsx";
 import { BubbleIcon } from "../components/BubbleIcon.jsx";
 import { Modal } from "../components/Modal.jsx";
@@ -28,6 +29,7 @@ export default function Materials() {
   const { isStaff } = useAuth();
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
+  const [archived, setArchived] = useState(false);
   const [view, setView] = useState("table");
   const [showAdd, setShowAdd] = useState(false);
   const [form, setForm] = useState(BLANK);
@@ -40,10 +42,11 @@ export default function Materials() {
   const [historyId, setHistoryId] = useState(null);
   const [editTarget, setEditTarget] = useState(null);
   const [editForm, setEditForm] = useState(BLANK);
+  const [deleteTarget, setDeleteTarget] = useState(null);
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["materials", query],
-    queryFn: () => api.materials.list({ q: query.trim(), limit: 100 }),
+    queryKey: ["materials", query, archived],
+    queryFn: () => api.materials.list({ q: query.trim(), archived: archived ? "true" : undefined, limit: 100 }),
   });
 
   const invalidate = () => {
@@ -112,6 +115,25 @@ export default function Materials() {
       toast.success(`Updated ${res.material.name}`);
       invalidate();
       setEditTarget(null);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id) => api.materials.remove(id),
+    onSuccess: (res) => {
+      toast.success(res?.message || "Material updated");
+      invalidate();
+      setDeleteTarget(null);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const restoreMutation = useMutation({
+    mutationFn: (id) => api.materials.restore(id),
+    onSuccess: (res) => {
+      toast.success(`Restored ${res.material.name}`);
+      invalidate();
     },
     onError: (err) => toast.error(err.message),
   });
@@ -189,7 +211,19 @@ export default function Materials() {
               className="form-field pl-10"
             />
           </label>
-          <div className="flex items-center gap-1 rounded-xl border border-slate-200 p-1 dark:border-slate-800">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setArchived((a) => !a)}
+              className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                archived
+                  ? "border-amber-400 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                  : "border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+              }`}
+            >
+              {archived ? "Showing Archived" : "Show Archived"}
+            </button>
+            <div className="flex items-center gap-1 rounded-xl border border-slate-200 p-1 dark:border-slate-800">
             <button
               type="button"
               onClick={() => setView("table")}
@@ -206,6 +240,7 @@ export default function Materials() {
             >
               <LayoutGrid className="h-4 w-4" />
             </button>
+            </div>
           </div>
         </div>
 
@@ -257,48 +292,72 @@ export default function Materials() {
                             low ? "text-rose-600 dark:text-rose-400" : "text-slate-900 dark:text-white"
                           }`}
                         >
-                          {m.stock} {m.unit}
+                          {m.stock} {cleanUnit(m.unit)}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right text-xs text-slate-500">
-                        {m.minimumStock} {m.unit}
+                        {m.minimumStock} {cleanUnit(m.unit)}
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex items-center justify-end gap-1.5">
-                          {isStaff ? (
-                            <>
-                              <label
-                                title="Upload photo"
-                                className="cursor-pointer rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                              >
-                                <ImagePlus className="h-4 w-4" />
-                                <input
-                                  type="file"
-                                  accept="image/jpeg,image/png,image/webp,image/avif"
-                                  className="hidden"
-                                  onChange={(e) => {
-                                    const file = e.target.files?.[0];
-                                    if (file) uploadMutation.mutate({ id: m.id, file });
-                                  }}
-                                />
-                              </label>
+                          {archived ? (
+                            isStaff ? (
                               <SecondaryButton
                                 className="min-h-[36px] px-3 py-1 text-xs"
-                                onClick={() => setReceiveTarget(m)}
+                                onClick={() => restoreMutation.mutate(m.id)}
+                                disabled={restoreMutation.isPending}
                               >
-                                + Receive
+                                <RotateCcw className="h-3.5 w-3.5" />
+                                Restore
                               </SecondaryButton>
-                              <button
-                                type="button"
-                                onClick={() => openEdit(m)}
-                                aria-label={`Edit ${m.name}`}
-                                title="Edit material / reorder level"
-                                className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                              >
-                                <Pencil className="h-4 w-4" />
-                              </button>
+                            ) : null
+                          ) : (
+                            <>
+                              {isStaff ? (
+                                <>
+                                  <label
+                                    title="Upload photo"
+                                    className="cursor-pointer rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                                  >
+                                    <ImagePlus className="h-4 w-4" />
+                                    <input
+                                      type="file"
+                                      accept="image/jpeg,image/png,image/webp,image/avif"
+                                      className="hidden"
+                                      onChange={(e) => {
+                                        const file = e.target.files?.[0];
+                                        if (file) uploadMutation.mutate({ id: m.id, file });
+                                      }}
+                                    />
+                                  </label>
+                                  <SecondaryButton
+                                    className="min-h-[36px] px-3 py-1 text-xs"
+                                    onClick={() => setReceiveTarget(m)}
+                                  >
+                                    + Receive
+                                  </SecondaryButton>
+                                  <button
+                                    type="button"
+                                    onClick={() => openEdit(m)}
+                                    aria-label={`Edit ${m.name}`}
+                                    title="Edit material / reorder level"
+                                    className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                                  >
+                                    <Pencil className="h-4 w-4" />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => setDeleteTarget(m)}
+                                    aria-label={`Delete ${m.name}`}
+                                    title="Delete or archive material"
+                                    className="rounded-xl border border-rose-200 p-2 text-rose-600 hover:bg-rose-50 dark:border-rose-900/50 dark:hover:bg-rose-950/40"
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </button>
+                                </>
+                              ) : null}
                             </>
-                          ) : null}
+                          )}
                           <button
                             type="button"
                             onClick={() => setHistoryId(m.id)}
@@ -372,12 +431,12 @@ export default function Materials() {
                     {m.barcode}
                   </p>
                   <p className="mt-1 text-xs text-slate-500">
-                    {m.code} · {m.warehouse} · Reorder: {m.minimumStock} {m.unit}
+                    {m.code} · {m.warehouse} · Reorder: {m.minimumStock} {cleanUnit(m.unit)}
                   </p>
                 </div>
                 <div className="mt-4 flex items-center justify-between border-t border-slate-200/60 pt-3 dark:border-slate-800">
                   <span className="text-sm font-extrabold text-slate-900 dark:text-white">
-                    {m.stock} {m.unit}
+                    {m.stock} {cleanUnit(m.unit)}
                   </span>
                   {isStaff ? (
                     <SecondaryButton className="min-h-[34px] px-3 py-1 text-xs" onClick={() => setReceiveTarget(m)}>
@@ -441,10 +500,14 @@ export default function Materials() {
               <span className="form-label">Unit</span>
               <input
                 className="form-field"
+                placeholder="pcs, kg, m, ml, box"
                 value={form.unit}
                 onChange={(e) => setForm({ ...form, unit: e.target.value })}
                 required
               />
+              <span className="mt-1 block text-[11px] text-slate-400">
+                How the item is measured (pcs, kg, m, litre, box).
+              </span>
             </label>
             <label className="block">
               <span className="form-label">Cost price (INR)</span>
@@ -467,6 +530,9 @@ export default function Materials() {
                 value={form.stock}
                 onChange={(e) => setForm({ ...form, stock: e.target.value })}
               />
+              <span className="mt-1 block text-[11px] text-slate-400">
+                Initial stock at creation only (read-only afterwards).
+              </span>
             </label>
             <label className="block">
               <span className="form-label">Reorder level</span>
@@ -665,6 +731,19 @@ export default function Materials() {
             <label className="block">
               <span className="form-label">Unit</span>
               <input className="form-field" value={editForm.unit} onChange={(e) => setEditForm({ ...editForm, unit: e.target.value })} required />
+              <span className="mt-1 block text-[11px] text-slate-400">Measurement unit only (pcs, kg, m, ml, box).</span>
+            </label>
+            <label className="block">
+              <span className="form-label">Opening quantity (read-only)</span>
+              <input
+                type="number"
+                className="form-field cursor-not-allowed bg-slate-100 text-slate-500 dark:bg-slate-800"
+                value={editTarget.openingStock ?? 0}
+                disabled
+              />
+              <span className="mt-1 block text-[11px] text-slate-400">
+                Set at creation only. Stock changes via receipts, deliveries &amp; adjustments.
+              </span>
             </label>
             <label className="block">
               <span className="form-label">Warehouse</span>
@@ -685,6 +764,28 @@ export default function Materials() {
               </PrimaryButton>
             </div>
           </form>
+        </Modal>
+      ) : null}
+
+      {deleteTarget ? (
+        <Modal
+          title={`Delete ${deleteTarget.name}?`}
+          description={`Code: ${deleteTarget.code} · Barcode: ${deleteTarget.barcode}`}
+          onClose={() => setDeleteTarget(null)}
+        >
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            If this material is used in any BOM, movement, receipt, or order, it will be safely <strong>archived</strong> instead of permanently deleted.
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <SecondaryButton onClick={() => setDeleteTarget(null)}>Cancel</SecondaryButton>
+            <PrimaryButton
+              className="from-rose-600 to-rose-500"
+              disabled={deleteMutation.isPending}
+              onClick={() => deleteMutation.mutate(deleteTarget.id)}
+            >
+              {deleteMutation.isPending ? "Processing..." : "Confirm Delete"}
+            </PrimaryButton>
+          </div>
         </Modal>
       ) : null}
     </div>

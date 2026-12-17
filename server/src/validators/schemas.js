@@ -2,6 +2,7 @@ import { z } from "zod";
 import { ROLES } from "../models/User.js";
 import { ORDER_STATUSES } from "../models/Order.js";
 import { MOVEMENT_TYPES } from "../models/StockMovement.js";
+import { ALL_TAB_KEYS } from "../config/permissions.js";
 import { QR_TOKEN_PATTERN } from "../utils/tokens.js";
 
 const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid ID");
@@ -76,8 +77,16 @@ export const materialQuerySchema = paginationQuerySchema
       .enum(["true", "false"])
       .optional()
       .transform((v) => v === "true"),
+    archived: z
+      .enum(["true", "false"])
+      .optional()
+      .transform((v) => v === "true"),
   })
   .strict();
+
+const unitSchema = trimmed(1, 20).refine((v) => !/^\d/.test(v), {
+  message: "Unit must be a measurement unit (e.g. pcs, kg, ml), not a number",
+});
 
 export const createMaterialSchema = z
   .object({
@@ -86,7 +95,7 @@ export const createMaterialSchema = z
     barcode: z.string().trim().min(4).max(64).optional(),
     category: trimmed(1, 60).optional().default("Other"),
     specification: optionalTrimmed(160),
-    unit: trimmed(1, 20),
+    unit: unitSchema,
     sellingPrice: nonNegative.optional().default(0),
     costPrice: nonNegative.optional().default(0),
     taxPercent: z.coerce.number().finite().min(0).max(100).optional().default(18),
@@ -103,7 +112,7 @@ export const updateMaterialSchema = z
     sku: z.string().trim().max(64).optional(),
     category: trimmed(1, 60).optional(),
     specification: z.string().trim().max(160).optional(),
-    unit: trimmed(1, 20).optional(),
+    unit: unitSchema.optional(),
     sellingPrice: nonNegative.optional(),
     costPrice: nonNegative.optional(),
     taxPercent: z.coerce.number().finite().min(0).max(100).optional(),
@@ -359,6 +368,7 @@ export const createUserSchema = z
       .regex(/^[A-Z0-9_-]{3,32}$/, "User ID must be 3-32 letters, numbers, _ or -"),
     password: passwordSchema,
     role: z.enum(ROLES),
+    permissions: z.array(z.enum(ALL_TAB_KEYS)).optional(),
   })
   .strict();
 
@@ -367,6 +377,7 @@ export const updateUserSchema = z
     name: trimmed(1, 80).optional(),
     email: z.string().trim().toLowerCase().email().max(254).optional(),
     role: z.enum(ROLES).optional(),
+    permissions: z.array(z.enum(ALL_TAB_KEYS)).optional(),
     isActive: z.boolean().optional(),
   })
   .strict()

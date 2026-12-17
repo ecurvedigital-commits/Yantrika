@@ -20,8 +20,13 @@ export async function update(req, res) {
 }
 
 export async function remove(req, res) {
-  await materialService.archiveMaterial(req.validated.params.id, contextFrom(req));
-  res.status(204).end();
+  const result = await materialService.archiveMaterial(req.validated.params.id, contextFrom(req));
+  res.json(result);
+}
+
+export async function restore(req, res) {
+  const material = await materialService.restoreMaterial(req.validated.params.id, contextFrom(req));
+  res.json({ material });
 }
 
 export async function uploadImage(req, res) {

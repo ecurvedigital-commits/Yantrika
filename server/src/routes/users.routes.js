@@ -17,5 +17,6 @@ router.post(
   validate({ params: idParamSchema, body: resetUserPasswordSchema }),
   controller.resetPassword,
 );
+router.delete("/:id", authorize(...ROLE_GROUPS.admin), validate({ params: idParamSchema }), controller.remove);
 
 export default router;

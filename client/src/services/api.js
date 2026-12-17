@@ -118,6 +118,7 @@ export const api = {
     create: (body) => request("/materials", { method: "POST", body }),
     update: (id, body) => request(`/materials/${id}`, { method: "PATCH", body }),
     remove: (id) => request(`/materials/${id}`, { method: "DELETE" }),
+    restore: (id) => request(`/materials/${id}/restore`, { method: "POST" }),
     uploadImage: (id, file) => {
       const form = new FormData();
       form.append("image", file);
@@ -190,6 +191,30 @@ export const api = {
     create: (body) => request("/users", { method: "POST", body }),
     update: (id, body) => request(`/users/${id}`, { method: "PATCH", body }),
     resetPassword: (id, password) => request(`/users/${id}/password`, { method: "POST", body: { password } }),
+    remove: (id) => request(`/users/${id}`, { method: "DELETE" }),
+  },
+
+  customers: {
+    list: (params) => request(`/customers${qs(params)}`),
+    get: (id) => request(`/customers/${id}`),
+    create: (body) => request("/customers", { method: "POST", body }),
+    update: (id, body) => request(`/customers/${id}`, { method: "PATCH", body }),
+    remove: (id) => request(`/customers/${id}`, { method: "DELETE" }),
+    restore: (id) => request(`/customers/${id}/restore`, { method: "POST" }),
+    receiptUrl: (id, params) => `${BASE}/customers/${id}/receipt${qs(params)}`,
+  },
+
+  customerOrders: {
+    list: (params) => request(`/customer-orders${qs(params)}`),
+    get: (id) => request(`/customer-orders/${id}`),
+    create: (body) => request("/customer-orders", { method: "POST", body }),
+    update: (id, body) => request(`/customer-orders/${id}`, { method: "PATCH", body }),
+    deliver: (id, body) => request(`/customer-orders/${id}/deliver`, { method: "POST", body }),
+    remove: (id) => request(`/customer-orders/${id}`, { method: "DELETE" }),
+  },
+
+  analytics: {
+    customers: (params) => request(`/analytics/customers${qs(params)}`),
   },
 };
 

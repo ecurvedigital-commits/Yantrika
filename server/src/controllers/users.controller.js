@@ -23,3 +23,7 @@ export async function resetPassword(req, res) {
   await userService.resetPassword(req.validated.params.id, req.validated.body.password, contextFrom(req));
   res.json({ ok: true });
 }
+
+export async function remove(req, res) {
+  res.json(await userService.deleteUser(req.validated.params.id, contextFrom(req)));
+}

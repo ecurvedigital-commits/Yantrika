@@ -5,7 +5,7 @@ import { Barcode, ClipboardCheck } from "lucide-react";
 import { PageHeader, Panel, PrimaryButton } from "../components/PageHeader.jsx";
 import { useBarcodeScanner } from "../hooks/useBarcodeScanner.js";
 import { api, createIdempotencyKey } from "../services/api.js";
-import { beepError, beepSuccess } from "../utils/sound.js";
+import { beepError, beepSuccess, cleanUnit } from "../utils/sound.js";
 
 export default function Stocktake() {
   const queryClient = useQueryClient();
@@ -52,6 +52,7 @@ export default function Stocktake() {
       queryClient.invalidateQueries({ queryKey: ["yantras"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       queryClient.invalidateQueries({ queryKey: ["alerts"] });
+      queryClient.invalidateQueries({ queryKey: ["movements"] });
     },
     onError: (err) => toast.error(err.message),
   });
@@ -95,7 +96,7 @@ export default function Stocktake() {
             </span>
             <h2 className="text-xl font-extrabold text-slate-900 dark:text-white">{target.item.name}</h2>
             <p className="text-xs text-slate-500">
-              System stock: <strong>{target.item.stock}</strong> {target.item.unit || "pcs"}
+              System stock: <strong>{target.item.stock} {cleanUnit(target.item.unit)}</strong>
             </p>
           </div>
 
@@ -141,21 +142,29 @@ export default function Stocktake() {
           <h2 className="text-sm font-bold text-slate-900 dark:text-white">Recent Physical Count Adjustments</h2>
         </div>
         <div className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
-          {(recentAdjustments.data?.items || []).map((a) => (
-            <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs">
-              <div>
-                <span className="font-bold text-slate-900 dark:text-white">{a.item?.name}</span>
-                <span className="ml-2 font-mono text-slate-500">{a.item?.barcode}</span>
-                <span className="ml-2 text-slate-400">· {new Date(a.createdAt).toLocaleString("en-IN")}</span>
+          {(recentAdjustments.data?.items || []).map((a) => {
+            const unit = cleanUnit(a.item?.unit);
+            const oldStock = (a.balanceAfter ?? 0) - (a.quantity ?? 0);
+            return (
+              <div key={a.id} className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 text-xs">
+                <div>
+                  <span className="font-bold text-slate-900 dark:text-white">{a.item?.name}</span>
+                  <span className="ml-2 font-mono text-slate-500">{a.item?.barcode}</span>
+                  <span className="ml-2 text-slate-400">
+                    · {a.note || "Stocktake"} · {a.performedBy?.name || "Staff"} · {new Date(a.createdAt).toLocaleString("en-IN")}
+                  </span>
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="text-slate-500">
+                    {oldStock} → <strong>{a.balanceAfter}</strong> {unit}
+                  </span>
+                  <span className={`font-extrabold ${a.quantity >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
+                    ({a.quantity >= 0 ? `+${a.quantity}` : a.quantity} {unit})
+                  </span>
+                </div>
               </div>
-              <div className="flex items-center gap-3">
-                <span className={`font-extrabold ${a.quantity >= 0 ? "text-emerald-600" : "text-rose-600"}`}>
-                  {a.quantity >= 0 ? `+${a.quantity}` : a.quantity} {a.item?.unit}
-                </span>
-                <span className="text-slate-500">Bal: {a.balanceAfter}</span>
-              </div>
-            </div>
-          ))}
+            );
+          })}
           {(recentAdjustments.data?.items || []).length === 0 ? (
             <p className="py-6 text-center text-xs text-slate-400">No physical stock adjustments recorded yet.</p>
           ) : null}

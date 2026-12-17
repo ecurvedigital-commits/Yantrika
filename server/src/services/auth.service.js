@@ -9,6 +9,7 @@ import { ACCESS_COOKIE } from "../middleware/auth.js";
 import { issueCsrfToken, CSRF_COOKIE } from "../middleware/csrf.js";
 import { audit } from "./audit.service.js";
 import { hashPassword } from "./user.service.js";
+import { resolvePermissions } from "../config/permissions.js";
 
 export const REFRESH_COOKIE = "yk_rt";
 const REFRESH_PATH = "/api/v1/auth";
@@ -25,7 +26,14 @@ function cookieBase() {
 }
 
 export function publicUser(user) {
-  return { id: String(user._id ?? user.id), name: user.name, email: user.email, userId: user.userId, role: user.role };
+  return {
+    id: String(user._id ?? user.id),
+    name: user.name,
+    email: user.email,
+    userId: user.userId,
+    role: user.role,
+    permissions: resolvePermissions(user),
+  };
 }
 
 async function issueSession(user, res, ctx, family = randomToken()) {

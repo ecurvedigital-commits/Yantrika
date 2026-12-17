@@ -1,5 +1,9 @@
+import mongoose from "mongoose";
 import { Material } from "../models/Material.js";
 import { Yantra } from "../models/Yantra.js";
+import { StockMovement } from "../models/StockMovement.js";
+import { GoodsReceipt } from "../models/GoodsReceipt.js";
+import { Sale } from "../models/Sale.js";
 import { nextCode } from "../models/Counter.js";
 import { ApiError } from "../utils/ApiError.js";
 import { escapeRegex, pageParams, pageResult, sortSpec } from "../utils/pagination.js";
@@ -25,15 +29,17 @@ const LIST_FIELDS = {
   costPrice: 1,
   taxPercent: 1,
   stock: 1,
+  openingStock: 1,
   minimumStock: 1,
   warehouse: 1,
   image: 1,
+  archivedAt: 1,
   createdAt: 1,
   updatedAt: 1,
 };
 
 export async function listMaterials(query) {
-  const filter = { archivedAt: null };
+  const filter = { archivedAt: query.archived ? { $ne: null } : null };
   if (query.q) {
     const pattern = new RegExp(escapeRegex(query.q), "i");
     filter.$or = [{ name: pattern }, { code: pattern }, { specification: pattern }, { category: pattern }, { warehouse: pattern }];
@@ -85,7 +91,7 @@ export async function createMaterial(data, ctx) {
     const bc = rawBarcode
       ? { barcode: rawBarcode.trim(), barcodeType: detectBarcodeType(rawBarcode.trim()) }
       : await nextInternalBarcode("MAT", "CODE128", session);
-    const [created] = await Material.create([{ ...fields, code, ...bc, stock: 0 }], { session });
+    const [created] = await Material.create([{ ...fields, code, ...bc, stock: 0, openingStock: stock }], { session });
     if (stock > 0) {
       await applyMovementInSession(
         session,
@@ -101,20 +107,48 @@ export async function createMaterial(data, ctx) {
 }
 
 export async function updateMaterial(id, data, ctx) {
-  const material = await Material.findOneAndUpdate({ _id: id, archivedAt: null }, { $set: data }, { new: true, runValidators: true, projection: LIST_FIELDS }).lean();
+  const safeData = { ...data };
+  delete safeData.stock;
+  delete safeData.openingStock;
+  const material = await Material.findOneAndUpdate({ _id: id, archivedAt: null }, { $set: safeData }, { new: true, runValidators: true, projection: LIST_FIELDS }).lean();
   if (!material) throw ApiError.notFound("Material not found");
-  await audit(ctx, "material.update", "Material", id, { fields: Object.keys(data) });
+  await audit(ctx, "material.update", "Material", id, { fields: Object.keys(safeData) });
   invalidateDashboard();
   return toId(material);
 }
 
 export async function archiveMaterial(id, ctx) {
-  const usedBy = await Yantra.findOne({ archivedAt: null, "materials.materialId": id }, { name: 1 }).lean();
-  if (usedBy) throw ApiError.conflict(`This material is used in the ${usedBy.name} bill of materials. Remove it there first.`);
-  const material = await Material.findOneAndUpdate({ _id: id, archivedAt: null }, { $set: { archivedAt: new Date() } }, { new: true }).lean();
-  if (!material) throw ApiError.notFound("Material not found");
-  await audit(ctx, "material.archive", "Material", id);
+  const CustomerOrder = mongoose.models.CustomerOrder;
+  const checks = [
+    Yantra.exists({ "materials.materialId": id }),
+    StockMovement.exists({ materialId: id }),
+    GoodsReceipt.exists({ "lines.itemId": id, "lines.itemType": "Material" }),
+    Sale.exists({ "lines.itemId": id, "lines.itemType": "Material" }),
+  ];
+  if (CustomerOrder) checks.push(CustomerOrder.exists({ "items.material": id }));
+  const used = (await Promise.all(checks)).some(Boolean);
+
+  if (used) {
+    const material = await Material.findOneAndUpdate({ _id: id, archivedAt: null }, { $set: { archivedAt: new Date() } }, { new: true, projection: LIST_FIELDS }).lean();
+    if (!material) throw ApiError.notFound("Material not found");
+    await audit(ctx, "material.archive", "Material", id);
+    invalidateDashboard();
+    return { action: "archived", material: toId(material), message: "Material is used in records, so it was archived." };
+  }
+
+  const deleted = await Material.findOneAndDelete({ _id: id }).lean();
+  if (!deleted) throw ApiError.notFound("Material not found");
+  await audit(ctx, "material.delete", "Material", id, { code: deleted.code });
   invalidateDashboard();
+  return { action: "deleted", message: "Material deleted permanently." };
+}
+
+export async function restoreMaterial(id, ctx) {
+  const material = await Material.findOneAndUpdate({ _id: id, archivedAt: { $ne: null } }, { $set: { archivedAt: null } }, { new: true, projection: LIST_FIELDS }).lean();
+  if (!material) throw ApiError.notFound("Archived material not found");
+  await audit(ctx, "material.restore", "Material", id);
+  invalidateDashboard();
+  return toId(material);
 }
 
 export async function setMaterialImage(id, file, ctx) {

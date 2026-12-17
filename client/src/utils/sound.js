@@ -57,3 +57,13 @@ export function formatInr(amount) {
     maximumFractionDigits: 2,
   }).format(Number(amount) || 0);
 }
+
+export function cleanUnit(unit) {
+  const str = String(unit || "pcs").trim();
+  const stripped = str.replace(/^\d+(?:\.\d+)?\s*/, "").trim();
+  return stripped || "pcs";
+}
+
+export function formatQty(qty, unit) {
+  return `${Number(qty) || 0} ${cleanUnit(unit)}`;
+}

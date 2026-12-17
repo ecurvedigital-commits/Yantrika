@@ -1,8 +1,9 @@
 import { Navigate, useLocation } from "react-router-dom";
+import { hasTabAccess } from "../config/permissions.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { PageSkeleton } from "./Skeleton.jsx";
 
-export function ProtectedRoute({ children, roles }) {
+export function ProtectedRoute({ children, roles, tab }) {
   const { user, loading } = useAuth();
   const location = useLocation();
 
@@ -15,8 +16,11 @@ export function ProtectedRoute({ children, roles }) {
   }
 
   if (roles && !roles.includes(user.role)) {
-    const home = user.role === "cashier" ? "/pos" : user.role === "dealer" ? "/receive" : "/dashboard";
-    return <Navigate to={home} replace />;
+    return <Navigate to="/access-denied" replace />;
+  }
+
+  if (tab && !hasTabAccess(user, tab)) {
+    return <Navigate to="/access-denied" replace />;
   }
 
   return children;

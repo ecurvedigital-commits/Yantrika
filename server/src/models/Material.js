@@ -15,6 +15,7 @@ const materialSchema = new mongoose.Schema(
     costPrice: { type: Number, min: 0, default: 0 },
     taxPercent: { type: Number, min: 0, max: 100, default: 18 },
     stock: { type: Number, required: true, min: 0, default: 0 },
+    openingStock: { type: Number, min: 0, default: 0 },
     minimumStock: { type: Number, required: true, min: 0, default: 0 },
     warehouse: { type: String, trim: true, maxlength: 80, default: "Main Godown A" },
     image: { type: mongoose.Schema.Types.ObjectId, default: null },

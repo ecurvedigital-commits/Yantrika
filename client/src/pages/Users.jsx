@@ -1,7 +1,9 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { KeyRound, Plus, Shield, UserCheck, UserX } from "lucide-react";
+import { KeyRound, Lock, Plus, Shield, Trash2, UserCheck, UserX } from "lucide-react";
+import { ALL_TAB_KEYS, APP_TABS, DEFAULT_PERMISSIONS } from "../config/permissions.js";
+import { useAuth } from "../context/AuthContext.jsx";
 import { BubbleIcon } from "../components/BubbleIcon.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { PageHeader, Panel, PrimaryButton, SecondaryButton } from "../components/PageHeader.jsx";
@@ -9,10 +11,14 @@ import { PageSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../services/api.js";
 
 export default function Users() {
+  const { user: currentUser } = useAuth();
   const queryClient = useQueryClient();
   const [showCreate, setShowCreate] = useState(false);
   const [resetTarget, setResetTarget] = useState(null);
   const [newPassword, setNewPassword] = useState("");
+  const [accessTarget, setAccessTarget] = useState(null);
+  const [accessPerms, setAccessPerms] = useState([]);
+  const [deleteTarget, setDeleteTarget] = useState(null);
   const [form, setForm] = useState({ name: "", email: "", userId: "", password: "", role: "dealer" });
 
   const { data, isLoading, error } = useQuery({
@@ -51,6 +57,25 @@ export default function Users() {
     },
     onError: (err) => toast.error(err.message),
   });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id) => api.users.remove(id),
+    onSuccess: (res) => {
+      toast.success(res?.message || "User removed");
+      invalidate();
+      setDeleteTarget(null);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const openAccessModal = (u) => {
+    setAccessTarget(u);
+    setAccessPerms(Array.isArray(u.permissions) ? u.permissions : DEFAULT_PERMISSIONS[u.role] || []);
+  };
+
+  const togglePerm = (key) => {
+    setAccessPerms((prev) => (prev.includes(key) ? prev.filter((k) => k !== key) : [...prev, key]));
+  };
 
   if (isLoading) return <PageSkeleton />;
   if (error) return <div className="p-6 form-error">{error.message}</div>;
@@ -118,7 +143,20 @@ export default function Users() {
                   </span>
                 </td>
                 <td className="px-4 py-3">
-                  <div className="flex justify-end gap-2">
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {u.role !== "admin" ? (
+                      <SecondaryButton
+                        className="min-h-[34px] px-3 py-1 text-xs"
+                        onClick={() => openAccessModal(u)}
+                      >
+                        <Lock className="h-3.5 w-3.5" />
+                        Access ({(u.permissions || []).length})
+                      </SecondaryButton>
+                    ) : (
+                      <span className="inline-flex items-center rounded-xl bg-indigo-50 px-2.5 py-1 text-xs font-bold text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300">
+                        Full Access
+                      </span>
+                    )}
                     <SecondaryButton
                       className="min-h-[34px] px-3 py-1 text-xs"
                       onClick={() => setResetTarget(u)}
@@ -133,6 +171,17 @@ export default function Users() {
                       {u.isActive ? <UserX className="h-3.5 w-3.5" /> : <UserCheck className="h-3.5 w-3.5" />}
                       {u.isActive ? "Disable" : "Enable"}
                     </SecondaryButton>
+                    {u.id !== currentUser?.id ? (
+                      <button
+                        type="button"
+                        onClick={() => setDeleteTarget(u)}
+                        aria-label={`Delete ${u.userId}`}
+                        title="Delete user"
+                        className="rounded-xl border border-rose-200 p-2 text-rose-600 hover:bg-rose-50 dark:border-rose-900/50 dark:hover:bg-rose-950/40"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    ) : null}
                   </div>
                 </td>
               </tr>
@@ -225,6 +274,88 @@ export default function Users() {
               </PrimaryButton>
             </div>
           </form>
+        </Modal>
+      ) : null}
+
+      {accessTarget ? (
+        <Modal
+          title={`Tab Access · ${accessTarget.name}`}
+          description={`User ID: ${accessTarget.userId} (${accessTarget.role}). Saving revokes active sessions so new access applies immediately.`}
+          onClose={() => setAccessTarget(null)}
+          size="max-w-2xl"
+        >
+          <div className="mb-3 flex items-center justify-between">
+            <span className="text-xs text-slate-500">
+              {accessPerms.length} of {APP_TABS.length} tabs enabled
+            </span>
+            <div className="flex gap-2">
+              <SecondaryButton className="min-h-[32px] px-3 py-1 text-xs" onClick={() => setAccessPerms(ALL_TAB_KEYS)}>
+                Select all
+              </SecondaryButton>
+              <SecondaryButton className="min-h-[32px] px-3 py-1 text-xs" onClick={() => setAccessPerms([])}>
+                Clear all
+              </SecondaryButton>
+            </div>
+          </div>
+          <div className="grid max-h-[45vh] gap-2 overflow-y-auto sm:grid-cols-2">
+            {APP_TABS.map((t) => {
+              const checked = accessPerms.includes(t.key);
+              return (
+                <label
+                  key={t.key}
+                  className={`flex cursor-pointer items-center gap-2.5 rounded-xl border px-3 py-2.5 text-sm transition ${
+                    checked
+                      ? "border-indigo-400 bg-indigo-50/70 font-semibold text-indigo-900 dark:border-indigo-600 dark:bg-indigo-950/40 dark:text-indigo-200"
+                      : "border-slate-200 text-slate-600 dark:border-slate-800 dark:text-slate-300"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() => togglePerm(t.key)}
+                    className="h-4 w-4 rounded accent-indigo-600"
+                  />
+                  <span>{t.label}</span>
+                </label>
+              );
+            })}
+          </div>
+          <div className="mt-5 flex justify-end gap-2">
+            <SecondaryButton onClick={() => setAccessTarget(null)}>Cancel</SecondaryButton>
+            <PrimaryButton
+              disabled={updateMutation.isPending}
+              onClick={() => {
+                updateMutation.mutate(
+                  { id: accessTarget.id, body: { permissions: accessPerms } },
+                  { onSuccess: () => setAccessTarget(null) },
+                );
+              }}
+            >
+              {updateMutation.isPending ? "Saving..." : "Save Access"}
+            </PrimaryButton>
+          </div>
+        </Modal>
+      ) : null}
+
+      {deleteTarget ? (
+        <Modal
+          title={`Delete ${deleteTarget.name}?`}
+          description={`User ID: ${deleteTarget.userId} (${deleteTarget.role})`}
+          onClose={() => setDeleteTarget(null)}
+        >
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            All active sessions for this user will be revoked. If they have linked orders, deliveries, or stock adjustments, their account will be safely <strong>deactivated</strong> to preserve audit history.
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <SecondaryButton onClick={() => setDeleteTarget(null)}>Cancel</SecondaryButton>
+            <PrimaryButton
+              className="from-rose-600 to-rose-500"
+              disabled={deleteMutation.isPending}
+              onClick={() => deleteMutation.mutate(deleteTarget.id)}
+            >
+              {deleteMutation.isPending ? "Deleting..." : "Confirm Delete"}
+            </PrimaryButton>
+          </div>
         </Modal>
       ) : null}
     </div>
