@@ -496,19 +496,40 @@ export default function Materials() {
                 onChange={(e) => setForm({ ...form, specification: e.target.value })}
               />
             </label>
-            <label className="block">
-              <span className="form-label">Unit</span>
-              <input
-                className="form-field"
-                placeholder="pcs, kg, m, ml, box"
-                value={form.unit}
-                onChange={(e) => setForm({ ...form, unit: e.target.value })}
-                required
-              />
+            <div className="block">
+              <span className="form-label">Opening quantity &amp; unit</span>
+              <div className="flex gap-2">
+                <input
+                  type="number"
+                  min="0"
+                  step="any"
+                  aria-label="Opening quantity"
+                  className="form-field flex-1"
+                  value={form.stock}
+                  onChange={(e) => setForm({ ...form, stock: e.target.value })}
+                />
+                <select
+                  aria-label="Unit"
+                  className="form-field w-28"
+                  value={form.unit}
+                  onChange={(e) => setForm({ ...form, unit: e.target.value })}
+                >
+                  <option value="pcs">pcs</option>
+                  <option value="kg">kg</option>
+                  <option value="g">g</option>
+                  <option value="m">m</option>
+                  <option value="cm">cm</option>
+                  <option value="ml">ml</option>
+                  <option value="litre">litre</option>
+                  <option value="sheets">sheets</option>
+                  <option value="box">box</option>
+                  <option value="rolls">rolls</option>
+                </select>
+              </div>
               <span className="mt-1 block text-[11px] text-slate-400">
-                How the item is measured (pcs, kg, m, litre, box).
+                Enter quantity on the left and pick measurement unit on the right.
               </span>
-            </label>
+            </div>
             <label className="block">
               <span className="form-label">Cost price (INR)</span>
               <input
@@ -519,20 +540,6 @@ export default function Materials() {
                 value={form.costPrice}
                 onChange={(e) => setForm({ ...form, costPrice: e.target.value })}
               />
-            </label>
-            <label className="block">
-              <span className="form-label">Opening quantity</span>
-              <input
-                type="number"
-                min="0"
-                step="any"
-                className="form-field"
-                value={form.stock}
-                onChange={(e) => setForm({ ...form, stock: e.target.value })}
-              />
-              <span className="mt-1 block text-[11px] text-slate-400">
-                Initial stock at creation only (read-only afterwards).
-              </span>
             </label>
             <label className="block">
               <span className="form-label">Reorder level</span>
