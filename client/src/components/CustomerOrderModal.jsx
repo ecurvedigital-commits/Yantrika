@@ -5,23 +5,18 @@ import { Plus, Trash2 } from "lucide-react";
 import { Modal } from "./Modal.jsx";
 import { PrimaryButton, SecondaryButton } from "./PageHeader.jsx";
 import { api } from "../services/api.js";
-import { cleanUnit, formatInr } from "../utils/sound.js";
+import { formatInr } from "../utils/sound.js";
 
 export function CustomerOrderModal({ fixedCustomerId, fixedCustomerName, onClose, onCreated }) {
   const queryClient = useQueryClient();
   const [customerId, setCustomerId] = useState(fixedCustomerId || "");
   const [notes, setNotes] = useState("");
-  const [lines, setLines] = useState([{ itemType: "Material", itemId: "", orderedQty: "1", rate: "" }]);
+  const [lines, setLines] = useState([{ itemId: "", orderedQty: "1", rate: "" }]);
 
   const customersQuery = useQuery({
     queryKey: ["customers", "dropdown"],
     queryFn: () => api.customers.list({ limit: 100 }),
     enabled: !fixedCustomerId,
-  });
-
-  const materialsQuery = useQuery({
-    queryKey: ["materials", "dropdown"],
-    queryFn: () => api.materials.list({ limit: 100 }),
   });
 
   const yantrasQuery = useQuery({
@@ -37,13 +32,14 @@ export function CustomerOrderModal({ fixedCustomerId, fixedCustomerName, onClose
       queryClient.invalidateQueries({ queryKey: ["customers"] });
       queryClient.invalidateQueries({ queryKey: ["customer-detail"] });
       queryClient.invalidateQueries({ queryKey: ["customer-analytics"] });
+      queryClient.invalidateQueries({ queryKey: ["yantras"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       onCreated?.(res.order);
       onClose();
     },
     onError: (err) => toast.error(err.message),
   });
 
-  const materials = materialsQuery.data?.items || [];
   const yantras = yantrasQuery.data?.items || [];
 
   const updateLine = (idx, patch) => {
@@ -51,9 +47,8 @@ export function CustomerOrderModal({ fixedCustomerId, fixedCustomerName, onClose
       prev.map((line, i) => {
         if (i !== idx) return line;
         const next = { ...line, ...patch };
-        if (patch.itemId !== undefined || patch.itemType !== undefined) {
-          const pool = next.itemType === "Yantra" ? yantras : materials;
-          const found = pool.find((x) => x.id === next.itemId);
+        if (patch.itemId !== undefined) {
+          const found = yantras.find((x) => x.id === next.itemId);
           if (found && patch.rate === undefined) {
             next.rate = String(found.sellingPrice || found.costPrice || 0);
           }
@@ -68,7 +63,7 @@ export function CustomerOrderModal({ fixedCustomerId, fixedCustomerName, onClose
   return (
     <Modal
       title={fixedCustomerName ? `New Order · ${fixedCustomerName}` : "Create Customer Order"}
-      description="Order materials or products. Partial deliveries can be recorded later."
+      description="Select finished products for this customer. Partial deliveries can be recorded later."
       onClose={onClose}
       size="max-w-3xl"
     >
@@ -82,14 +77,14 @@ export function CustomerOrderModal({ fixedCustomerId, fixedCustomerName, onClose
           }
           const validLines = lines.filter((l) => l.itemId && Number(l.orderedQty) > 0);
           if (validLines.length === 0) {
-            toast.error("Add at least one item with quantity > 0");
+            toast.error("Add at least one product with quantity > 0");
             return;
           }
           createMutation.mutate({
             customer: customerId,
             notes: notes.trim(),
             items: validLines.map((l) => ({
-              itemType: l.itemType,
+              itemType: "Yantra",
               itemId: l.itemId,
               orderedQty: Number(l.orderedQty),
               rate: Number(l.rate) || 0,
@@ -113,73 +108,62 @@ export function CustomerOrderModal({ fixedCustomerId, fixedCustomerName, onClose
 
         <div className="space-y-2.5">
           <div className="flex items-center justify-between">
-            <span className="form-label mb-0">Order Items</span>
+            <span className="form-label mb-0">Order Products</span>
             <SecondaryButton
               className="min-h-[32px] px-3 py-1 text-xs"
-              onClick={() => setLines((prev) => [...prev, { itemType: "Material", itemId: "", orderedQty: "1", rate: "" }])}
+              onClick={() => setLines((prev) => [...prev, { itemId: "", orderedQty: "1", rate: "" }])}
             >
               <Plus className="h-3.5 w-3.5" />
-              Add item
+              Add product
             </SecondaryButton>
           </div>
 
-          {lines.map((line, idx) => {
-            const pool = line.itemType === "Yantra" ? yantras : materials;
-            return (
-              <div key={idx} className="grid gap-2 rounded-2xl border border-slate-200/80 p-3 sm:grid-cols-[120px_1fr_95px_105px_auto] dark:border-slate-800">
-                <select
-                  className="form-field text-xs"
-                  value={line.itemType}
-                  onChange={(e) => updateLine(idx, { itemType: e.target.value, itemId: "", rate: "" })}
-                >
-                  <option value="Material">Material</option>
-                  <option value="Yantra">Product</option>
-                </select>
-                <select
-                  className="form-field text-xs"
-                  value={line.itemId}
-                  onChange={(e) => updateLine(idx, { itemId: e.target.value })}
-                  required
-                >
-                  <option value="">-- Select {line.itemType} --</option>
-                  {pool.map((item) => (
-                    <option key={item.id} value={item.id}>
-                      {item.name} ({item.stock} {cleanUnit(item.unit)} in stock)
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="number"
-                  min="0.0001"
-                  step="any"
-                  className="form-field text-xs"
-                  placeholder="Qty"
-                  value={line.orderedQty}
-                  onChange={(e) => updateLine(idx, { orderedQty: e.target.value })}
-                  required
-                />
-                <input
-                  type="number"
-                  min="0"
-                  step="any"
-                  className="form-field text-xs"
-                  placeholder="Rate (INR)"
-                  value={line.rate}
-                  onChange={(e) => updateLine(idx, { rate: e.target.value })}
-                  required
-                />
-                <button
-                  type="button"
-                  disabled={lines.length === 1}
-                  onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}
-                  className="rounded-xl border border-slate-200 p-2 text-rose-600 hover:bg-rose-50 disabled:opacity-40 dark:border-slate-700"
-                  aria-label="Remove item"
-                >
-                  <Trash2 className="h-4 w-4" />
-                </button>
-              </div>
-            );
-          })}
+          {lines.map((line, idx) => (
+            <div key={idx} className="grid gap-2 rounded-2xl border border-slate-200/80 p-3 sm:grid-cols-[1fr_95px_115px_auto] dark:border-slate-800">
+              <select
+                className="form-field text-xs"
+                value={line.itemId}
+                onChange={(e) => updateLine(idx, { itemId: e.target.value })}
+                required
+              >
+                <option value="">-- Select Product --</option>
+                {yantras.map((item) => (
+                  <option key={item.id} value={item.id}>
+                    {item.name} ({item.code}) · {item.stock ?? 0} pcs in stock
+                  </option>
+                ))}
+              </select>
+              <input
+                type="number"
+                min="0.0001"
+                step="any"
+                className="form-field text-xs"
+                placeholder="Qty"
+                value={line.orderedQty}
+                onChange={(e) => updateLine(idx, { orderedQty: e.target.value })}
+                required
+              />
+              <input
+                type="number"
+                min="0"
+                step="any"
+                className="form-field text-xs"
+                placeholder="Rate (INR)"
+                value={line.rate}
+                onChange={(e) => updateLine(idx, { rate: e.target.value })}
+                required
+              />
+              <button
+                type="button"
+                disabled={lines.length === 1}
+                onClick={() => setLines((prev) => prev.filter((_, i) => i !== idx))}
+                className="rounded-xl border border-slate-200 p-2 text-rose-600 hover:bg-rose-50 disabled:opacity-40 dark:border-slate-700"
+                aria-label="Remove product"
+              >
+                <Trash2 className="h-4 w-4" />
+              </button>
+            </div>
+          ))}
         </div>
 
         <label className="block">

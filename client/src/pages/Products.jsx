@@ -42,6 +42,9 @@ export default function Products() {
     queryClient.invalidateQueries({ queryKey: ["yantras"] });
     queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     queryClient.invalidateQueries({ queryKey: ["movements"] });
+    queryClient.invalidateQueries({ queryKey: ["orders"] });
+    queryClient.invalidateQueries({ queryKey: ["customer-orders"] });
+    queryClient.invalidateQueries({ queryKey: ["alerts"] });
   };
 
   const addStockMutation = useMutation({

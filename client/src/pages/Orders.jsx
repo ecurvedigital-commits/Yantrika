@@ -27,9 +27,12 @@ export default function Orders() {
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["orders"] });
+    queryClient.invalidateQueries({ queryKey: ["yantras"] });
     queryClient.invalidateQueries({ queryKey: ["materials"] });
     queryClient.invalidateQueries({ queryKey: ["alerts"] });
     queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    queryClient.invalidateQueries({ queryKey: ["movements"] });
+    queryClient.invalidateQueries({ queryKey: ["customer-orders"] });
   };
 
   const createMutation = useMutation({

@@ -26,6 +26,7 @@ export function DeliverOrderModal({ order, onClose, onDelivered }) {
       queryClient.invalidateQueries({ queryKey: ["customer-analytics"] });
       queryClient.invalidateQueries({ queryKey: ["materials"] });
       queryClient.invalidateQueries({ queryKey: ["yantras"] });
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       queryClient.invalidateQueries({ queryKey: ["alerts"] });
       queryClient.invalidateQueries({ queryKey: ["movements"] });
