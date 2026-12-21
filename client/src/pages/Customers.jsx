@@ -10,7 +10,7 @@ import { PageSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../services/api.js";
 import { formatInr } from "../utils/sound.js";
 
-const BLANK = { name: "", phone: "", email: "", address: "", gstin: "", notes: "" };
+const BLANK = { name: "", phone: "", email: "", gstin: "", notes: "", addresses: [{ label: "Primary", address: "" }] };
 
 export default function Customers() {
   const queryClient = useQueryClient();
@@ -91,13 +91,19 @@ export default function Customers() {
 
   const openEdit = (c) => {
     setEditTarget(c);
+    const existingAddresses =
+      Array.isArray(c.addresses) && c.addresses.length > 0
+        ? c.addresses.map((a) => ({ label: a.label || "Primary", address: a.address || "" }))
+        : c.address
+          ? [{ label: "Primary", address: c.address }]
+          : [{ label: "Primary", address: "" }];
     setForm({
       name: c.name || "",
       phone: c.phone || "",
       email: c.email || "",
-      address: c.address || "",
       gstin: c.gstin || "",
       notes: c.notes || "",
+      addresses: existingAddresses,
     });
   };
 
@@ -285,10 +291,22 @@ export default function Customers() {
             className="grid gap-4 sm:grid-cols-2"
             onSubmit={(e) => {
               e.preventDefault();
+              const cleanAddresses = (form.addresses || [])
+                .map((a) => ({ label: (a.label || "Primary").trim(), address: (a.address || "").trim() }))
+                .filter((a) => a.address);
+              const payload = {
+                name: form.name,
+                phone: form.phone,
+                email: form.email,
+                gstin: form.gstin,
+                notes: form.notes,
+                addresses: cleanAddresses,
+                address: cleanAddresses[0]?.address || "",
+              };
               if (editTarget) {
-                updateMutation.mutate({ id: editTarget.id, payload: form });
+                updateMutation.mutate({ id: editTarget.id, payload });
               } else {
-                createMutation.mutate(form);
+                createMutation.mutate(payload);
               }
             }}
           >
@@ -312,10 +330,63 @@ export default function Customers() {
               <span className="form-label">Notes</span>
               <input className="form-field" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
             </label>
-            <label className="block sm:col-span-2">
-              <span className="form-label">Address</span>
-              <input className="form-field" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })} />
-            </label>
+            <div className="space-y-2 sm:col-span-2">
+              <div className="flex items-center justify-between">
+                <span className="form-label mb-0">Addresses</span>
+                <SecondaryButton
+                  className="min-h-[30px] px-2.5 py-1 text-xs"
+                  onClick={() =>
+                    setForm((prev) => ({
+                      ...prev,
+                      addresses: [...(prev.addresses || []), { label: "Delivery", address: "" }],
+                    }))
+                  }
+                >
+                  <Plus className="h-3.5 w-3.5" />
+                  Add address
+                </SecondaryButton>
+              </div>
+              {(form.addresses || []).map((addr, idx) => (
+                <div key={idx} className="grid gap-2 sm:grid-cols-[120px_1fr_auto]">
+                  <input
+                    className="form-field text-xs"
+                    placeholder="Label (Home/Shop)"
+                    value={addr.label}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        addresses: prev.addresses.map((a, i) => (i === idx ? { ...a, label: e.target.value } : a)),
+                      }))
+                    }
+                  />
+                  <input
+                    className="form-field text-xs"
+                    placeholder="Full address"
+                    value={addr.address}
+                    onChange={(e) =>
+                      setForm((prev) => ({
+                        ...prev,
+                        addresses: prev.addresses.map((a, i) => (i === idx ? { ...a, address: e.target.value } : a)),
+                      }))
+                    }
+                  />
+                  <button
+                    type="button"
+                    disabled={(form.addresses || []).length <= 1}
+                    onClick={() =>
+                      setForm((prev) => ({
+                        ...prev,
+                        addresses: prev.addresses.filter((_, i) => i !== idx),
+                      }))
+                    }
+                    aria-label="Remove address"
+                    className="rounded-xl border border-slate-200 p-2 text-rose-600 hover:bg-rose-50 disabled:opacity-40 dark:border-slate-700"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
             <div className="flex justify-end gap-2 sm:col-span-2">
               <SecondaryButton
                 onClick={() => {

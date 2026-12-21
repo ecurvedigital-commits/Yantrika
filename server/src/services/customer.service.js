@@ -135,7 +135,13 @@ export async function createCustomer(data, ctx) {
   if (data.phone) {
     duplicatePhone = Boolean(await Customer.exists({ phone: data.phone, archivedAt: null }));
   }
-  const created = await Customer.create(data);
+  const payload = { ...data };
+  if (Array.isArray(payload.addresses) && payload.addresses.length > 0) {
+    payload.address = payload.addresses[0].address;
+  } else if (payload.address) {
+    payload.addresses = [{ label: "Primary", address: payload.address }];
+  }
+  const created = await Customer.create(payload);
   await audit(ctx, "customer.create", "Customer", created._id, { name: created.name });
   return { customer: toId(created.toObject()), duplicatePhone };
 }
@@ -147,9 +153,13 @@ export async function updateCustomer(id, data, ctx) {
       await Customer.exists({ phone: data.phone, archivedAt: null, _id: { $ne: new mongoose.Types.ObjectId(id) } }),
     );
   }
-  const updated = await Customer.findByIdAndUpdate(id, { $set: data }, { new: true, runValidators: true }).lean();
+  const payload = { ...data };
+  if (Array.isArray(payload.addresses)) {
+    payload.address = payload.addresses[0]?.address || "";
+  }
+  const updated = await Customer.findByIdAndUpdate(id, { $set: payload }, { new: true, runValidators: true }).lean();
   if (!updated) throw ApiError.notFound("Customer not found");
-  await audit(ctx, "customer.update", "Customer", id, { fields: Object.keys(data) });
+  await audit(ctx, "customer.update", "Customer", id, { fields: Object.keys(payload) });
   return { customer: toId(updated), duplicatePhone };
 }
 

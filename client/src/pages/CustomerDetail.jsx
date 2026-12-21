@@ -72,7 +72,7 @@ export default function CustomerDetail() {
       <PageHeader
         eyebrow="Customer Profile"
         title={customer.name}
-        description={[customer.phone, customer.email, customer.gstin ? `GSTIN: ${customer.gstin}` : "", customer.address].filter(Boolean).join(" · ") || "No contact details"}
+        description={[customer.phone, customer.email, customer.gstin ? `GSTIN: ${customer.gstin}` : ""].filter(Boolean).join(" · ") || "No contact details"}
         action={
           <div className="flex flex-wrap gap-2">
             <SecondaryButton onClick={() => runReceipt(undefined, undefined, "download")} disabled={downloading}>
@@ -90,6 +90,20 @@ export default function CustomerDetail() {
           </div>
         }
       />
+
+      {(customer.addresses?.length || customer.address) ? (
+        <div className="flex flex-wrap gap-2">
+          {(customer.addresses?.length ? customer.addresses : [{ label: "Primary", address: customer.address }]).map((a, idx) => (
+            <span
+              key={idx}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/70 px-3 py-1.5 text-xs text-slate-700 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-300"
+            >
+              <strong className="text-indigo-600 dark:text-indigo-400">{a.label || "Address"}:</strong>
+              <span>{a.address}</span>
+            </span>
+          ))}
+        </div>
+      ) : null}
 
       <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
         {stats.map((s) => (

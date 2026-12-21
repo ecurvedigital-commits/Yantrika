@@ -20,6 +20,13 @@ export const customerQuerySchema = z
   })
   .strict();
 
+const addressEntrySchema = z
+  .object({
+    label: optionalTrimmed(40),
+    address: trimmed(1, 300),
+  })
+  .strict();
+
 export const createCustomerSchema = z
   .object({
     name: trimmed(1, 120),
@@ -33,6 +40,7 @@ export const createCustomerSchema = z
       .optional()
       .default(""),
     address: optionalTrimmed(300),
+    addresses: z.array(addressEntrySchema).max(20).optional().default([]),
     gstin: optionalTrimmed(20),
     notes: optionalTrimmed(500),
   })
@@ -50,6 +58,7 @@ export const updateCustomerSchema = z
       .refine((v) => !v || /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v), "Enter a valid email address")
       .optional(),
     address: z.string().trim().max(300).optional(),
+    addresses: z.array(addressEntrySchema).max(20).optional(),
     gstin: z.string().trim().max(20).optional(),
     notes: z.string().trim().max(500).optional(),
     isActive: z.boolean().optional(),
