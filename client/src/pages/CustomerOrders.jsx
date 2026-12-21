@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { Pencil, Plus, Search, Trash2, Truck } from "lucide-react";
+import { Download, Pencil, Plus, Printer, Search, Trash2, Truck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { CustomerOrderModal } from "../components/CustomerOrderModal.jsx";
 import { DeliverOrderModal } from "../components/DeliverOrderModal.jsx";
@@ -9,6 +9,7 @@ import { Modal } from "../components/Modal.jsx";
 import { PageHeader, Panel, PrimaryButton, SecondaryButton } from "../components/PageHeader.jsx";
 import { PageSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../services/api.js";
+import { handleCustomerReceiptPdf } from "../utils/receiptPdf.js";
 import { cleanUnit, formatInr } from "../utils/sound.js";
 
 const BADGE_STYLE = {
@@ -199,6 +200,46 @@ export default function CustomerOrders() {
                     <td className="px-4 py-3 text-right font-bold">{formatInr(ord.totalAmount)}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1.5">
+                        {ord.status !== "cancelled" && (ord.customerId || ord.customer?.id) ? (
+                          <>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCustomerReceiptPdf({
+                                  customerId: ord.customerId || ord.customer?.id,
+                                  customerName: ord.customer?.name,
+                                  orderId: ord.id,
+                                  orderNo: ord.orderNo,
+                                  mode: "download",
+                                })
+                                  .then(() => toast.success(`Downloaded ${ord.orderNo} receipt`))
+                                  .catch((err) => toast.error(err.message))
+                              }
+                              aria-label={`Download ${ord.orderNo} receipt`}
+                              title="Download order receipt PDF"
+                              className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+                            >
+                              <Download className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCustomerReceiptPdf({
+                                  customerId: ord.customerId || ord.customer?.id,
+                                  customerName: ord.customer?.name,
+                                  orderId: ord.id,
+                                  orderNo: ord.orderNo,
+                                  mode: "print",
+                                }).catch((err) => toast.error(err.message))
+                              }
+                              aria-label={`Print ${ord.orderNo} receipt`}
+                              title="Print order receipt"
+                              className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+                            >
+                              <Printer className="h-3.5 w-3.5" />
+                            </button>
+                          </>
+                        ) : null}
                         {canDeliver ? (
                           <PrimaryButton className="min-h-[34px] px-3 py-1 text-xs" onClick={() => setDeliverTarget(ord)}>
                             <Truck className="h-3.5 w-3.5" />

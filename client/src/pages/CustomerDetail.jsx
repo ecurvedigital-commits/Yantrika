@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { ArrowLeft, ChevronDown, ChevronUp, Download, Plus, Truck } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, Download, Plus, Printer, Truck } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { CustomerOrderModal } from "../components/CustomerOrderModal.jsx";
 import { DeliverOrderModal } from "../components/DeliverOrderModal.jsx";
 import { PageHeader, Panel, PrimaryButton, SecondaryButton } from "../components/PageHeader.jsx";
 import { PageSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../services/api.js";
+import { handleCustomerReceiptPdf } from "../utils/receiptPdf.js";
 import { cleanUnit, formatInr } from "../utils/sound.js";
 
 const BADGE_STYLE = {
@@ -29,24 +30,17 @@ export default function CustomerDetail() {
     queryFn: () => api.customers.get(id),
   });
 
-  const downloadReceipt = async (orderId) => {
+  const runReceipt = async (orderId, orderNo, mode = "download") => {
     setDownloading(true);
     try {
-      const url = api.customers.receiptUrl(id, orderId ? { orderId } : undefined);
-      const res = await fetch(url, { credentials: "include" });
-      if (!res.ok) throw new Error("Unable to generate receipt PDF");
-      const blob = await res.blob();
-      const safeName = (data?.customer?.name || "customer").replace(/[^a-zA-Z0-9_-]+/g, "-");
-      const filename = `receipt-${safeName}-${new Date().toISOString().slice(0, 10)}.pdf`;
-      const href = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = href;
-      a.download = filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(href);
-      toast.success("Receipt PDF downloaded");
+      await handleCustomerReceiptPdf({
+        customerId: id,
+        customerName: data?.customer?.name,
+        orderId,
+        orderNo,
+        mode,
+      });
+      if (mode === "download") toast.success("Receipt PDF downloaded");
     } catch (err) {
       toast.error(err.message);
     } finally {
@@ -81,9 +75,13 @@ export default function CustomerDetail() {
         description={[customer.phone, customer.email, customer.gstin ? `GSTIN: ${customer.gstin}` : "", customer.address].filter(Boolean).join(" · ") || "No contact details"}
         action={
           <div className="flex flex-wrap gap-2">
-            <SecondaryButton onClick={() => downloadReceipt()} disabled={downloading}>
+            <SecondaryButton onClick={() => runReceipt(undefined, undefined, "download")} disabled={downloading}>
               <Download className="h-4 w-4" />
-              {downloading ? "Generating PDF..." : "Download full receipt"}
+              {downloading ? "Generating..." : "Download full receipt"}
+            </SecondaryButton>
+            <SecondaryButton onClick={() => runReceipt(undefined, undefined, "print")} disabled={downloading}>
+              <Printer className="h-4 w-4" />
+              Print full receipt
             </SecondaryButton>
             <PrimaryButton onClick={() => setShowNewOrder(true)}>
               <Plus className="h-4 w-4" />
@@ -128,10 +126,34 @@ export default function CustomerDetail() {
                       </p>
                     </div>
                   </button>
-                  <div className="flex items-center gap-2">
+                  <div className="flex flex-wrap items-center gap-2">
                     <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold capitalize ${BADGE_STYLE[ord.status] || ""}`}>
                       {ord.status}
                     </span>
+                    {ord.status !== "cancelled" ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => runReceipt(ord.id, ord.orderNo, "download")}
+                          disabled={downloading}
+                          title={`Download ${ord.orderNo} receipt PDF`}
+                          aria-label={`Download ${ord.orderNo} receipt`}
+                          className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+                        >
+                          <Download className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => runReceipt(ord.id, ord.orderNo, "print")}
+                          disabled={downloading}
+                          title={`Print ${ord.orderNo} receipt`}
+                          aria-label={`Print ${ord.orderNo} receipt`}
+                          className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+                        >
+                          <Printer className="h-3.5 w-3.5" />
+                        </button>
+                      </>
+                    ) : null}
                     {canDeliver ? (
                       <PrimaryButton
                         className="min-h-[34px] px-3 py-1 text-xs"

@@ -10,7 +10,7 @@ router.use(authenticate);
 
 router.get("/", authorize(...ROLE_GROUPS.everyone), requireAnyTab("customers", "orders", "customer_analytics"), validate({ query: customerQuerySchema }), controller.list);
 router.get("/:id", authorize(...ROLE_GROUPS.everyone), requireAnyTab("customers", "orders", "customer_analytics"), validate({ params: idParamSchema }), controller.getOne);
-router.get("/:id/receipt", authorize(...ROLE_GROUPS.everyone), requireTab("customers"), validate({ params: idParamSchema, query: receiptQuerySchema }), controller.receipt);
+router.get("/:id/receipt", authorize(...ROLE_GROUPS.everyone), requireAnyTab("customers", "orders"), validate({ params: idParamSchema, query: receiptQuerySchema }), controller.receipt);
 router.post("/", authorize(...ROLE_GROUPS.everyone), requireTab("customers"), validate({ body: createCustomerSchema }), controller.create);
 router.patch("/:id", authorize(...ROLE_GROUPS.everyone), requireTab("customers"), validate({ params: idParamSchema, body: updateCustomerSchema }), controller.update);
 router.delete("/:id", authorize(...ROLE_GROUPS.everyone), requireTab("customers"), validate({ params: idParamSchema }), controller.remove);
