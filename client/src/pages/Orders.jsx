@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { CheckCircle2, Kanban, List, Plus, Barcode, ShoppingCart, XCircle } from "lucide-react";
+import { CheckCircle2, Kanban, List, Plus, Barcode, ShoppingCart, UserCheck, XCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { BarcodeLabelModal } from "../components/BarcodeLabelModal.jsx";
 import { Modal } from "../components/Modal.jsx";
@@ -9,8 +9,16 @@ import { PageHeader, Panel, PrimaryButton, SecondaryButton } from "../components
 import { PageSkeleton } from "../components/Skeleton.jsx";
 import { useAuth } from "../context/AuthContext.jsx";
 import { api } from "../services/api.js";
+import { cleanUnit, formatInr } from "../utils/sound.js";
 
 const COLUMNS = ["Open", "In Production", "Completed", "Cancelled"];
+
+const CUST_BADGE = {
+  pending: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  partial: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  delivered: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  cancelled: "bg-rose-500/15 text-rose-600 dark:text-rose-300",
+};
 
 export default function Orders() {
   const { isStaff } = useAuth();
@@ -20,10 +28,19 @@ export default function Orders() {
   const [yantraId, setYantraId] = useState("");
   const [quantity, setQuantity] = useState("50");
   const [customer, setCustomer] = useState("");
+  const [selectedCustomerId, setSelectedCustomerId] = useState("");
   const [qrTarget, setQrTarget] = useState(null);
 
   const ordersQuery = useQuery({ queryKey: ["orders"], queryFn: () => api.orders.list({ limit: 100 }) });
   const yantrasQuery = useQuery({ queryKey: ["yantras"], queryFn: () => api.yantras.list({ limit: 100 }) });
+  const customerOrdersQuery = useQuery({
+    queryKey: ["customer-orders", "production-view"],
+    queryFn: () => api.customerOrders.list({ limit: 25 }),
+  });
+  const customersQuery = useQuery({
+    queryKey: ["customers", "production-dropdown"],
+    queryFn: () => api.customers.list({ limit: 100 }),
+  });
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ["orders"] });
@@ -69,6 +86,9 @@ export default function Orders() {
 
   const yantras = yantrasQuery.data?.items || [];
   const activeYantra = yantras.find((y) => y.id === (yantraId || yantras[0]?.id));
+  const customerList = customersQuery.data?.items || [];
+  const selectedCustomerObj = customerList.find((c) => c.id === selectedCustomerId) || null;
+  const customerOrders = customerOrdersQuery.data?.items || [];
 
   if (ordersQuery.isLoading || yantrasQuery.isLoading) return <PageSkeleton />;
 
@@ -104,6 +124,8 @@ export default function Orders() {
               <PrimaryButton
                 onClick={() => {
                   setYantraId(yantras[0]?.id || "");
+                  setSelectedCustomerId("");
+                  setCustomer("");
                   setShowCreate(true);
                 }}
               >
@@ -260,6 +282,80 @@ export default function Orders() {
         </Panel>
       )}
 
+      <Panel className="overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 px-5 py-3.5 dark:border-slate-800">
+          <div>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
+              Customer Orders (From Customer Side)
+            </h2>
+            <p className="text-xs text-slate-500">
+              All orders placed by customers with customer details and pending quantities.
+            </p>
+          </div>
+          <Link to="/customer-orders" className="text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400">
+            Manage all customer orders →
+          </Link>
+        </div>
+        <div className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+          {customerOrders.map((co) => (
+            <div key={co.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs">
+              <div className="min-w-0 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-mono font-extrabold text-indigo-600 dark:text-indigo-400">{co.orderNo}</span>
+                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold capitalize ${CUST_BADGE[co.status] || ""}`}>
+                    {co.status}
+                  </span>
+                  <span className="text-slate-400">{new Date(co.createdAt).toLocaleDateString("en-IN")}</span>
+                </div>
+                <div className="flex flex-wrap items-center gap-2 text-slate-700 dark:text-slate-200">
+                  <UserCheck className="h-3.5 w-3.5 text-sky-500" />
+                  {co.customer ? (
+                    <Link to={`/customers/${co.customer.id}`} className="font-bold hover:text-indigo-600 hover:underline">
+                      {co.customer.name}
+                    </Link>
+                  ) : (
+                    <span className="font-bold">Customer</span>
+                  )}
+                  {co.customer?.phone ? <span className="text-slate-500">· {co.customer.phone}</span> : null}
+                  <span className="font-bold text-slate-900 dark:text-white">· {formatInr(co.totalAmount)}</span>
+                </div>
+                <div className="flex flex-wrap gap-2 text-slate-500">
+                  {co.items.map((it) => (
+                    <span key={it.id} className="rounded-lg bg-slate-100 px-2 py-0.5 dark:bg-slate-800">
+                      <strong className="text-slate-800 dark:text-slate-200">{it.name}</strong>: {it.deliveredQty}/{it.orderedQty}{" "}
+                      {cleanUnit(it.unit)}
+                      {it.pendingQty > 0 ? <span className="ml-1 font-bold text-amber-600">({it.pendingQty} pending)</span> : null}
+                    </span>
+                  ))}
+                </div>
+              </div>
+              {isStaff && (co.status === "pending" || co.status === "partial") && co.items[0]?.yantra ? (
+                <SecondaryButton
+                  className="min-h-[32px] px-3 py-1 text-xs"
+                  onClick={() => {
+                    const firstPending = co.items.find((it) => it.pendingQty > 0 && it.yantra) || co.items[0];
+                    setYantraId(firstPending.yantra);
+                    setQuantity(String(firstPending.pendingQty || firstPending.orderedQty || 1));
+                    setSelectedCustomerId(co.customer?.id || "");
+                    setCustomer(
+                      co.customer
+                        ? `${co.customer.name}${co.customer.phone ? ` (${co.customer.phone})` : ""} · ${co.orderNo}`
+                        : co.orderNo,
+                    );
+                    setShowCreate(true);
+                  }}
+                >
+                  + Produce for order
+                </SecondaryButton>
+              ) : null}
+            </div>
+          ))}
+          {customerOrders.length === 0 ? (
+            <p className="py-6 text-center text-xs text-slate-400">No customer orders recorded yet.</p>
+          ) : null}
+        </div>
+      </Panel>
+
       {showCreate ? (
         <Modal
           title="Create production order"
@@ -305,6 +401,37 @@ export default function Orders() {
                 />
               </label>
               <label className="block sm:col-span-2">
+                <span className="form-label">Select Customer (optional)</span>
+                <select
+                  className="form-field"
+                  value={selectedCustomerId}
+                  onChange={(e) => {
+                    const cid = e.target.value;
+                    setSelectedCustomerId(cid);
+                    const found = customerList.find((c) => c.id === cid);
+                    if (found) {
+                      setCustomer(`${found.name}${found.phone ? ` (${found.phone})` : ""}`);
+                    }
+                  }}
+                >
+                  <option value="">-- Custom / Walk-in reference --</option>
+                  {customerList.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} {c.phone ? `(${c.phone})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {selectedCustomerObj ? (
+                <div className="rounded-xl border border-indigo-200/70 bg-indigo-50/50 p-3 text-xs text-slate-700 sm:col-span-2 dark:border-indigo-900/50 dark:bg-indigo-950/30 dark:text-slate-300">
+                  <p className="font-bold text-indigo-700 dark:text-indigo-300">{selectedCustomerObj.name}</p>
+                  <p>
+                    {[selectedCustomerObj.phone, selectedCustomerObj.email, selectedCustomerObj.address].filter(Boolean).join(" · ") ||
+                      "No extra contact details"}
+                  </p>
+                </div>
+              ) : null}
+              <label className="block sm:col-span-2">
                 <span className="form-label">Customer / order reference</span>
                 <input
                   className="form-field"
@@ -326,7 +453,7 @@ export default function Orders() {
                       <div key={m.materialId} className="flex items-center justify-between">
                         <span className="font-semibold">{m.name}</span>
                         <span className={short ? "font-bold text-rose-600 dark:text-rose-400" : "text-emerald-600 dark:text-emerald-400"}>
-                          Need {req} {m.unit} (In stock: {m.stock})
+                          Need {req} {cleanUnit(m.unit)} (In stock: {m.stock})
                         </span>
                       </div>
                     );
