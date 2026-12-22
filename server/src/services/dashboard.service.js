@@ -1,3 +1,5 @@
+import { Customer } from "../models/Customer.js";
+import { CustomerOrder, CUSTOMER_ORDER_STATUSES } from "../models/CustomerOrder.js";
 import { Material } from "../models/Material.js";
 import { Order, ACTIVE_STATUSES, ORDER_STATUSES } from "../models/Order.js";
 import { Sale } from "../models/Sale.js";
@@ -83,7 +85,7 @@ async function salesTrend() {
 
 async function buildSummary() {
   const todayStart = new Date(new Date().setHours(0, 0, 0, 0));
-  const [materials, yantraCount, latestOrders, statusRows, alerts, demand, trend, sTrend, recentYantras, movementsToday, salesTodayAgg] = await Promise.all([
+  const [materials, yantraCount, latestOrders, statusRows, alerts, demand, trend, sTrend, recentYantras, movementsToday, salesTodayAgg, customerCount, custStatusRows, latestCustomerOrders] = await Promise.all([
     Material.find({ archivedAt: null }, { name: 1, code: 1, unit: 1, stock: 1, minimumStock: 1 }).sort({ name: 1 }).lean(),
     Yantra.countDocuments({ archivedAt: null }),
     Order.find({}, { orderNumber: 1, yantraId: 1, quantity: 1, customer: 1, status: 1, createdAt: 1, materialsIssuedAt: 1 })
@@ -102,10 +104,20 @@ async function buildSummary() {
       { $match: { status: "COMPLETED", createdAt: { $gte: todayStart } } },
       { $group: { _id: null, count: { $sum: 1 }, revenue: { $sum: "$grandTotal" } } },
     ]),
+    Customer.countDocuments({ archivedAt: null }),
+    CustomerOrder.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
+    CustomerOrder.find({}, { orderNo: 1, customer: 1, status: 1, totalAmount: 1, deliveredAmount: 1, items: 1, createdAt: 1 })
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .populate({ path: "customer", select: "name phone" })
+      .lean(),
   ]);
 
   const statusCounts = Object.fromEntries(ORDER_STATUSES.map((status) => [status, 0]));
   for (const row of statusRows) statusCounts[row._id] = row.count;
+
+  const custStatusCounts = Object.fromEntries(CUSTOMER_ORDER_STATUSES.map((s) => [s, 0]));
+  for (const row of custStatusRows) custStatusCounts[row._id] = row.count;
 
   const featured = await Order.findOne({ status: { $in: ACTIVE_STATUSES }, materialsIssuedAt: null }).sort({ createdAt: 1 }).populate({ path: "yantraId", select: "name code" }).lean();
   const featuredOrder = featured
@@ -127,6 +139,8 @@ async function buildSummary() {
       materials: materials.length,
       openOrders: statusCounts.Open + statusCounts["In Production"],
       alerts: alerts.length,
+      customers: customerCount,
+      pendingCustomerOrders: custStatusCounts.pending + custStatusCounts.partial,
       criticalAlerts: alerts.filter((alert) => alert.severity === "Critical").length,
       movementsToday,
       salesToday: salesTodayAgg[0]?.count ?? 0,
@@ -143,6 +157,16 @@ async function buildSummary() {
       createdAt: order.createdAt,
       yantra: order.yantraId ? { id: String(order.yantraId._id), name: order.yantraId.name, code: order.yantraId.code } : null,
     })),
+    latestCustomerOrders: latestCustomerOrders.map((co) => ({
+      id: String(co._id),
+      orderNo: co.orderNo,
+      status: co.status,
+      totalAmount: co.totalAmount,
+      deliveredAmount: co.deliveredAmount,
+      itemCount: co.items?.length ?? 0,
+      createdAt: co.createdAt,
+      customer: co.customer ? { id: String(co.customer._id), name: co.customer.name, phone: co.customer.phone } : null,
+    })),
     yantras: recentYantras.map((yantra) => ({ ...toId(yantra), materialCount: yantra.materials.length, materials: undefined })),
     charts: {
       stockLevels: materials.slice(0, 12).map((material) => ({
@@ -156,6 +180,7 @@ async function buildSummary() {
       movementTrend: trend,
       salesTrend: sTrend,
       orderStatus: ORDER_STATUSES.map((status) => ({ status, count: statusCounts[status] })),
+      customerOrderStatus: CUSTOMER_ORDER_STATUSES.map((status) => ({ status, count: custStatusCounts[status] })),
     },
   };
 }

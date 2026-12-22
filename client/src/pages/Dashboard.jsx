@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, ArrowRight, Boxes, ClipboardList, QrCode, Sparkles } from "lucide-react";
+import { AlertTriangle, ArrowRight, Boxes, ClipboardList, QrCode, ShoppingBag, Sparkles, UserCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import {
   Area,
@@ -22,12 +22,20 @@ import { MiniSparkBars } from "../components/MiniSparkBars.jsx";
 import { PageHeader, Panel, PrimaryButton } from "../components/PageHeader.jsx";
 import { PageSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../services/api.js";
+import { formatInr } from "../utils/sound.js";
 
 const STATUS_COLORS = {
   Open: "#6366f1",
   "In Production": "#0ea5e9",
   Completed: "#10b981",
   Cancelled: "#94a3b8",
+};
+
+const CUST_STATUS_COLORS = {
+  pending: "#f59e0b",
+  partial: "#0ea5e9",
+  delivered: "#10b981",
+  cancelled: "#f43f5e",
 };
 
 export default function Dashboard() {
@@ -45,12 +53,14 @@ export default function Dashboard() {
     );
   }
 
-  const { metrics, alerts, featuredOrder, latestOrders, charts } = data;
+  const { metrics, alerts, featuredOrder, latestOrders, latestCustomerOrders = [], charts } = data;
   const cards = [
     { label: "Yantra designs", value: metrics.yantras, icon: Sparkles, tone: "indigo", to: "/yantras" },
     { label: "Material types", value: metrics.materials, icon: Boxes, tone: "emerald", to: "/materials" },
-    { label: "Open orders", value: metrics.openOrders, icon: ClipboardList, tone: "amber", to: "/orders" },
+    { label: "Open prod. orders", value: metrics.openOrders, icon: ClipboardList, tone: "amber", to: "/orders" },
     { label: "Material alerts", value: metrics.alerts, icon: AlertTriangle, tone: "rose", to: "/alerts" },
+    { label: "Customers", value: metrics.customers ?? 0, icon: UserCheck, tone: "sky", to: "/customers" },
+    { label: "Pending cust. orders", value: metrics.pendingCustomerOrders ?? 0, icon: ShoppingBag, tone: "indigo", to: "/customer-orders" },
   ];
 
   return (
@@ -74,7 +84,7 @@ export default function Dashboard() {
         }
       />
 
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4" aria-label="Inventory summary">
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6" aria-label="Inventory summary">
         {cards.map((card) => (
           <Link key={card.label} to={card.to} className="group block">
             <Panel className="p-5 transition hover:-translate-y-0.5">
@@ -293,7 +303,7 @@ export default function Dashboard() {
 
         <Panel className="p-5">
           <div className="mb-3 flex items-center justify-between">
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white">Latest orders</h2>
+            <h2 className="text-sm font-bold text-slate-900 dark:text-white">Latest production orders</h2>
             <Link to="/orders" className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
               Manage →
             </Link>
@@ -318,6 +328,89 @@ export default function Dashboard() {
               </div>
             ))}
           </div>
+        </Panel>
+      </section>
+
+      <section className="grid gap-6 lg:grid-cols-3">
+        <Panel className="p-5">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Customer order status</h2>
+              <p className="text-xs text-slate-500">Pending, partial, delivered &amp; cancelled orders.</p>
+            </div>
+            <Link to="/customer-orders" className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
+              Open →
+            </Link>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5">
+            {(charts.customerOrderStatus || []).map((s) => (
+              <Link
+                key={s.status}
+                to="/customer-orders"
+                className="flex items-center justify-between rounded-xl border border-slate-200/70 bg-white/60 px-3 py-2.5 text-xs transition hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900/60"
+              >
+                <span className="flex items-center gap-2 font-semibold capitalize text-slate-700 dark:text-slate-300">
+                  <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: CUST_STATUS_COLORS[s.status] || "#6366f1" }} />
+                  {s.status}
+                </span>
+                <span className="text-sm font-extrabold text-slate-900 dark:text-white">{s.count}</span>
+              </Link>
+            ))}
+          </div>
+        </Panel>
+
+        <Panel className="p-5 lg:col-span-2">
+          <div className="mb-3 flex items-center justify-between">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Latest customer orders</h2>
+              <p className="text-xs text-slate-500">Click any customer to open their profile or manage deliveries.</p>
+            </div>
+            <div className="flex items-center gap-3">
+              <Link to="/customers" className="text-xs font-semibold text-sky-600 hover:underline dark:text-sky-400">
+                Customers →
+              </Link>
+              <Link to="/customer-orders" className="text-xs font-semibold text-indigo-600 hover:underline dark:text-indigo-400">
+                All orders →
+              </Link>
+            </div>
+          </div>
+          {latestCustomerOrders.length ? (
+            <div className="space-y-2.5">
+              {latestCustomerOrders.map((co) => (
+                <div
+                  key={co.id}
+                  className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200/70 bg-white/60 px-3.5 py-2.5 dark:border-slate-800 dark:bg-slate-900/60"
+                >
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <Link to="/customer-orders" className="font-mono text-xs font-extrabold text-indigo-600 hover:underline dark:text-indigo-400">
+                        {co.orderNo}
+                      </Link>
+                      {co.customer ? (
+                        <Link to={`/customers/${co.customer.id}`} className="truncate text-sm font-bold text-slate-900 hover:text-indigo-600 dark:text-white">
+                          {co.customer.name}
+                        </Link>
+                      ) : null}
+                    </div>
+                    <p className="text-xs text-slate-500">
+                      {co.itemCount} item(s) · Total: {formatInr(co.totalAmount)} · Delivered: {formatInr(co.deliveredAmount)}
+                    </p>
+                  </div>
+                  <span
+                    className="rounded-full px-2.5 py-0.5 text-xs font-bold capitalize"
+                    style={{
+                      backgroundColor: `${CUST_STATUS_COLORS[co.status] || "#6366f1"}20`,
+                      color: CUST_STATUS_COLORS[co.status] || "#6366f1",
+                    }}
+                  >
+                    {co.status}
+                  </span>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="py-6 text-center text-xs text-slate-400">No customer orders yet.</p>
+          )}
         </Panel>
       </section>
     </div>
