@@ -21,6 +21,7 @@ export default function Pos() {
   const [showCamera, setShowCamera] = useState(false);
   const [cart, setCart] = useState([]);
   const [discount, setDiscount] = useState("0");
+  const [discountType, setDiscountType] = useState("flat");
   const [customerName, setCustomerName] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
   const [idemKey, setIdemKey] = useState(() => createIdempotencyKey("sale"));
@@ -141,14 +142,19 @@ export default function Pos() {
       subtotal += lineSub;
       taxTotal += lineTax;
     }
-    const disc = Math.min(Number(discount) || 0, subtotal + taxTotal);
+    const gross = subtotal + taxTotal;
+    const rawDisc = Math.max(0, Number(discount) || 0);
+    const disc =
+      discountType === "percent"
+        ? Math.min(gross, (gross * Math.min(rawDisc, 100)) / 100)
+        : Math.min(rawDisc, gross);
     return {
       subtotal,
       taxTotal,
       discount: disc,
-      grandTotal: Math.max(0, subtotal + taxTotal - disc),
+      grandTotal: Math.max(0, gross - disc),
     };
-  }, [cart, discount]);
+  }, [cart, discount, discountType]);
 
   const saleMutation = useMutation({
     mutationFn: (payload) => api.sales.create(payload),
@@ -181,11 +187,11 @@ export default function Pos() {
     saleMutation.mutate({
       customerName: customerName.trim() || "Walk-in Customer",
       customerPhone: customerPhone.trim(),
-      discount: Number(discount) || 0,
+      discount: Number(totals.discount.toFixed(2)),
       idempotencyKey: idemKey,
       lines: cart.map((c) => ({ itemType: c.itemType, itemId: c.itemId, qty: Number(c.qty) })),
     });
-  }, [cart, customerName, customerPhone, discount, idemKey, saleMutation]);
+  }, [cart, customerName, customerPhone, totals.discount, idemKey, saleMutation]);
 
   useEffect(() => {
     const orderCode = searchParams.get("order");
@@ -480,10 +486,46 @@ export default function Pos() {
               <span className="form-label">Phone (optional)</span>
               <input className="form-field" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="+91 ..." />
             </label>
-            <label className="block">
-              <span className="form-label">Discount (INR)</span>
-              <input type="number" min="0" className="form-field" value={discount} onChange={(e) => setDiscount(e.target.value)} />
-            </label>
+            <div className="block">
+              <div className="mb-1.5 flex items-center justify-between">
+                <span className="form-label mb-0">
+                  Discount {discountType === "percent" ? "(%)" : "(INR)"}
+                </span>
+                <div className="inline-flex rounded-xl border border-slate-200 p-0.5 text-xs dark:border-slate-700">
+                  <button
+                    type="button"
+                    onClick={() => setDiscountType("flat")}
+                    className={`rounded-lg px-2.5 py-1 font-bold transition ${
+                      discountType === "flat"
+                        ? "bg-indigo-600 text-white"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
+                    }`}
+                  >
+                    ₹ Flat
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setDiscountType("percent")}
+                    className={`rounded-lg px-2.5 py-1 font-bold transition ${
+                      discountType === "percent"
+                        ? "bg-indigo-600 text-white"
+                        : "text-slate-600 hover:text-slate-900 dark:text-slate-300"
+                    }`}
+                  >
+                    % Percent
+                  </button>
+                </div>
+              </div>
+              <input
+                type="number"
+                min="0"
+                max={discountType === "percent" ? "100" : undefined}
+                step="any"
+                className="form-field"
+                value={discount}
+                onChange={(e) => setDiscount(e.target.value)}
+              />
+            </div>
 
             <div className="space-y-1.5 border-t border-slate-200/70 pt-3 text-sm dark:border-slate-800">
               <div className="flex justify-between text-slate-500">
@@ -496,7 +538,7 @@ export default function Pos() {
               </div>
               {totals.discount > 0 ? (
                 <div className="flex justify-between text-emerald-600">
-                  <span>Discount</span>
+                  <span>Discount {discountType === "percent" ? `(${discount}%)` : ""}</span>
                   <span>-{formatInr(totals.discount)}</span>
                 </div>
               ) : null}

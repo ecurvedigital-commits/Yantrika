@@ -138,7 +138,7 @@ export default function Orders() {
       />
 
       {view === "kanban" ? (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
           {COLUMNS.map((col) => {
             const colOrders = orders.filter((o) => o.status === col);
             return (
@@ -149,7 +149,7 @@ export default function Orders() {
                     {colOrders.length}
                   </span>
                 </div>
-                <div className="space-y-3">
+                <div className="max-h-[460px] space-y-3 overflow-y-auto pr-1">
                   {colOrders.map((order) => (
                     <div
                       key={order.id}
