@@ -1,5 +1,9 @@
+import mongoose from "mongoose";
 import { Material } from "../models/Material.js";
 import { Order, ACTIVE_STATUSES } from "../models/Order.js";
+import { Sale } from "../models/Sale.js";
+import { StockMovement } from "../models/StockMovement.js";
+import { GoodsReceipt } from "../models/GoodsReceipt.js";
 import { Yantra } from "../models/Yantra.js";
 import { nextCode } from "../models/Counter.js";
 import { ApiError } from "../utils/ApiError.js";
@@ -60,7 +64,7 @@ async function assertMaterialsExist(components, session) {
 }
 
 export async function listYantras(query) {
-  const filter = { archivedAt: null };
+  const filter = { archivedAt: query.archived ? { $ne: null } : null };
   if (query.q) {
     const pattern = new RegExp(escapeRegex(query.q), "i");
     filter.$or = [{ name: pattern }, { code: pattern }, { category: pattern }, { description: pattern }];
@@ -111,11 +115,44 @@ export async function updateYantra(id, data, ctx) {
 
 export async function archiveYantra(id, ctx) {
   const active = await Order.exists({ yantraId: id, status: { $in: ACTIVE_STATUSES } });
-  if (active) throw ApiError.conflict("This yantra has open orders. Complete or cancel them first.");
-  const yantra = await Yantra.findOneAndUpdate({ _id: id, archivedAt: null }, { $set: { archivedAt: new Date() } }).lean();
-  if (!yantra) throw ApiError.notFound("Yantra not found");
-  await audit(ctx, "yantra.archive", "Yantra", id);
+  if (active) throw ApiError.conflict("This yantra has open production orders. Complete or cancel them first.");
+
+  const CustomerOrder = mongoose.models.CustomerOrder;
+  if (CustomerOrder) {
+    const activeCust = await CustomerOrder.exists({ "items.yantra": id, status: { $in: ["pending", "partial"] } });
+    if (activeCust) throw ApiError.conflict("This yantra has pending customer orders. Deliver or cancel them first.");
+  }
+
+  const checks = [
+    Order.exists({ yantraId: id }),
+    StockMovement.exists({ yantraId: id }),
+    GoodsReceipt.exists({ "lines.itemId": id, "lines.itemType": "Yantra" }),
+    Sale.exists({ "lines.itemId": id, "lines.itemType": "Yantra" }),
+  ];
+  if (CustomerOrder) checks.push(CustomerOrder.exists({ "items.yantra": id }));
+  const used = (await Promise.all(checks)).some(Boolean);
+
+  if (used) {
+    const yantra = await Yantra.findOneAndUpdate({ _id: id, archivedAt: null }, { $set: { archivedAt: new Date() } }, { new: true }).lean();
+    if (!yantra) throw ApiError.notFound("Yantra not found");
+    await audit(ctx, "yantra.archive", "Yantra", id);
+    invalidateDashboard();
+    return { action: "archived", yantra: toId(yantra), message: "Yantra is used in records, so it was archived." };
+  }
+
+  const deleted = await Yantra.findOneAndDelete({ _id: id }).lean();
+  if (!deleted) throw ApiError.notFound("Yantra not found");
+  await audit(ctx, "yantra.delete", "Yantra", id, { code: deleted.code });
   invalidateDashboard();
+  return { action: "deleted", message: "Yantra deleted permanently." };
+}
+
+export async function restoreYantra(id, ctx) {
+  const yantra = await Yantra.findOneAndUpdate({ _id: id, archivedAt: { $ne: null } }, { $set: { archivedAt: null } }, { new: true }).lean();
+  if (!yantra) throw ApiError.notFound("Archived yantra not found");
+  await audit(ctx, "yantra.restore", "Yantra", id);
+  invalidateDashboard();
+  return toId(yantra);
 }
 
 export async function setYantraImage(id, file, ctx) {

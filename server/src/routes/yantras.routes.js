@@ -13,7 +13,8 @@ router.get("/", authorize(...ROLE_GROUPS.everyone), requireAnyTab("yantras", "pr
 router.get("/:id", authorize(...ROLE_GROUPS.everyone), requireAnyTab("yantras", "products", "pos", "orders", "customers"), validate({ params: idParamSchema }), controller.getOne);
 router.post("/", authorize(...ROLE_GROUPS.staff), requireTab("yantras"), validate({ body: createYantraSchema }), controller.create);
 router.patch("/:id", authorize(...ROLE_GROUPS.staff), requireTab("yantras"), validate({ params: idParamSchema, body: updateYantraSchema }), controller.update);
-router.delete("/:id", authorize(...ROLE_GROUPS.admin), requireTab("yantras"), validate({ params: idParamSchema }), controller.remove);
+router.delete("/:id", authorize(...ROLE_GROUPS.staff), requireTab("yantras"), validate({ params: idParamSchema }), controller.remove);
+router.post("/:id/restore", authorize(...ROLE_GROUPS.staff), requireTab("yantras"), validate({ params: idParamSchema }), controller.restore);
 
 router.post(
   "/:id/image",

@@ -20,8 +20,13 @@ export async function update(req, res) {
 }
 
 export async function remove(req, res) {
-  await yantraService.archiveYantra(req.validated.params.id, contextFrom(req));
-  res.status(204).end();
+  const result = await yantraService.archiveYantra(req.validated.params.id, contextFrom(req));
+  res.json(result);
+}
+
+export async function restore(req, res) {
+  const yantra = await yantraService.restoreYantra(req.validated.params.id, contextFrom(req));
+  res.json({ yantra });
 }
 
 export async function uploadImage(req, res) {

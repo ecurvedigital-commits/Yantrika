@@ -132,6 +132,10 @@ const bomItemSchema = z
 export const yantraQuerySchema = paginationQuerySchema
   .extend({
     category: z.string().trim().max(60).optional(),
+    archived: z
+      .enum(["true", "false"])
+      .optional()
+      .transform((v) => v === "true"),
   })
   .strict();
 

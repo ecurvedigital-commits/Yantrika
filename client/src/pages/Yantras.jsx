@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { Barcode, ImagePlus, Plus, Sparkles, Trash2 } from "lucide-react";
+import { Barcode, ImagePlus, Plus, RotateCcw, Sparkles, Trash2 } from "lucide-react";
 import { BarcodeLabelModal } from "../components/BarcodeLabelModal.jsx";
 import { BubbleIcon } from "../components/BubbleIcon.jsx";
 import { Modal } from "../components/Modal.jsx";
@@ -17,6 +17,8 @@ export default function Yantras() {
   const [editing, setEditing] = useState(null);
   const [detail, setDetail] = useState(null);
   const [qrTarget, setQrTarget] = useState(null);
+  const [deleteTarget, setDeleteTarget] = useState(null);
+  const [archived, setArchived] = useState(false);
   const [imageFile, setImageFile] = useState(null);
   const [imagePreview, setImagePreview] = useState("");
   const [form, setForm] = useState({
@@ -31,8 +33,8 @@ export default function Yantras() {
   });
 
   const yantrasQuery = useQuery({
-    queryKey: ["yantras"],
-    queryFn: () => api.yantras.list({ limit: 100 }),
+    queryKey: ["yantras", archived],
+    queryFn: () => api.yantras.list({ archived: archived ? "true" : undefined, limit: 100 }),
   });
 
   const materialsQuery = useQuery({
@@ -66,6 +68,25 @@ export default function Yantras() {
     mutationFn: ({ id, file }) => api.yantras.uploadImage(id, file),
     onSuccess: () => {
       toast.success("Yantra image updated");
+      invalidate();
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (id) => api.yantras.remove(id),
+    onSuccess: (res) => {
+      toast.success(res?.message || "Yantra updated");
+      invalidate();
+      setDeleteTarget(null);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const restoreMutation = useMutation({
+    mutationFn: (id) => api.yantras.restore(id),
+    onSuccess: (res) => {
+      toast.success(`Restored ${res.yantra.name}`);
       invalidate();
     },
     onError: (err) => toast.error(err.message),
@@ -117,12 +138,25 @@ export default function Yantras() {
         title="Yantras & bill of materials"
         description="Each yantra design defines its exact per-unit material BOM used by order planning and production."
         action={
-          isStaff ? (
-            <PrimaryButton onClick={openNew}>
-              <Plus className="h-4 w-4" />
-              Add yantra
-            </PrimaryButton>
-          ) : null
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setArchived((a) => !a)}
+              className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
+                archived
+                  ? "border-amber-400 bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                  : "border-slate-200 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+              }`}
+            >
+              {archived ? "Showing Archived" : "Show Archived"}
+            </button>
+            {isStaff ? (
+              <PrimaryButton onClick={openNew}>
+                <Plus className="h-4 w-4" />
+                Add yantra
+              </PrimaryButton>
+            ) : null}
+          </div>
         }
       />
 
@@ -179,26 +213,46 @@ export default function Yantras() {
                 View BOM
               </SecondaryButton>
               {isStaff ? (
-                <div className="flex items-center gap-1.5">
-                  <label
-                    title="Upload image"
-                    className="cursor-pointer rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+                archived ? (
+                  <SecondaryButton
+                    className="min-h-[36px] px-3 py-1 text-xs"
+                    onClick={() => restoreMutation.mutate(y.id)}
+                    disabled={restoreMutation.isPending}
                   >
-                    <ImagePlus className="h-4 w-4" />
-                    <input
-                      type="file"
-                      accept="image/jpeg,image/png,image/webp,image/avif"
-                      className="hidden"
-                      onChange={(e) => {
-                        const file = e.target.files?.[0];
-                        if (file) uploadMutation.mutate({ id: y.id, file });
-                      }}
-                    />
-                  </label>
-                  <SecondaryButton className="min-h-[36px] px-3 py-1 text-xs" onClick={() => openEdit(y)}>
-                    Edit
+                    <RotateCcw className="h-3.5 w-3.5" />
+                    Restore
                   </SecondaryButton>
-                </div>
+                ) : (
+                  <div className="flex items-center gap-1.5">
+                    <label
+                      title="Upload image"
+                      className="cursor-pointer rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
+                    >
+                      <ImagePlus className="h-4 w-4" />
+                      <input
+                        type="file"
+                        accept="image/jpeg,image/png,image/webp,image/avif"
+                        className="hidden"
+                        onChange={(e) => {
+                          const file = e.target.files?.[0];
+                          if (file) uploadMutation.mutate({ id: y.id, file });
+                        }}
+                      />
+                    </label>
+                    <SecondaryButton className="min-h-[36px] px-3 py-1 text-xs" onClick={() => openEdit(y)}>
+                      Edit
+                    </SecondaryButton>
+                    <button
+                      type="button"
+                      onClick={() => setDeleteTarget(y)}
+                      aria-label={`Delete ${y.name}`}
+                      title="Delete or archive yantra"
+                      className="rounded-xl border border-rose-200 p-2 text-rose-600 hover:bg-rose-50 dark:border-rose-900/50 dark:hover:bg-rose-950/40"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                )
               ) : null}
             </div>
           </Panel>
@@ -413,6 +467,28 @@ export default function Yantras() {
       ) : null}
 
       {qrTarget ? <BarcodeLabelModal {...qrTarget} onClose={() => setQrTarget(null)} onUpdated={invalidate} /> : null}
+
+      {deleteTarget ? (
+        <Modal
+          title={`Delete ${deleteTarget.name}?`}
+          description={`Code: ${deleteTarget.code} · Barcode: ${deleteTarget.barcode}`}
+          onClose={() => setDeleteTarget(null)}
+        >
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            If this yantra is used in any completed orders, sales, or stock movements, it will be safely <strong>archived</strong> instead of permanently deleted.
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <SecondaryButton onClick={() => setDeleteTarget(null)}>Cancel</SecondaryButton>
+            <PrimaryButton
+              className="from-rose-600 to-rose-500"
+              disabled={deleteMutation.isPending}
+              onClick={() => deleteMutation.mutate(deleteTarget.id)}
+            >
+              {deleteMutation.isPending ? "Processing..." : "Confirm Delete"}
+            </PrimaryButton>
+          </div>
+        </Modal>
+      ) : null}
     </div>
   );
 }

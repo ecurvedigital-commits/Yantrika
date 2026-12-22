@@ -133,6 +133,7 @@ export const api = {
     create: (body) => request("/yantras", { method: "POST", body }),
     update: (id, body) => request(`/yantras/${id}`, { method: "PATCH", body }),
     remove: (id) => request(`/yantras/${id}`, { method: "DELETE" }),
+    restore: (id) => request(`/yantras/${id}/restore`, { method: "POST" }),
     uploadImage: (id, file) => {
       const form = new FormData();
       form.append("image", file);
