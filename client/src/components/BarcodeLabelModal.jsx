@@ -8,7 +8,7 @@ import { Modal } from "./Modal.jsx";
 import { PrimaryButton, SecondaryButton } from "./PageHeader.jsx";
 
 export function BarcodeLabelModal({ itemType, id, code, barcode, name, spec, price, onClose, onUpdated }) {
-  const { isStaff } = useAuth();
+  const { isAdmin } = useAuth();
   const [size, setSize] = useState("50x25");
   const [copies, setCopies] = useState(1);
   const [currentBarcode, setCurrentBarcode] = useState(barcode);
@@ -84,7 +84,7 @@ export function BarcodeLabelModal({ itemType, id, code, barcode, name, spec, pri
       </div>
 
       <div className="no-print mt-5 flex flex-wrap items-center justify-between gap-2">
-        {isStaff && !isOrder ? (
+        {isAdmin && !isOrder ? (
           <div className="flex flex-wrap gap-2">
             <SecondaryButton onClick={() => handleGenerate("CODE128")} disabled={generating}>
               <RefreshCw className={`h-3.5 w-3.5 ${generating ? "animate-spin" : ""}`} />

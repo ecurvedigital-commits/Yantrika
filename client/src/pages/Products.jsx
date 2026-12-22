@@ -18,6 +18,7 @@ export default function Products() {
 
   const [query, setQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState("all");
+  const [categoryFilter, setCategoryFilter] = useState("all");
   const [addTarget, setAddTarget] = useState(null);
   const [addQty, setAddQty] = useState("10");
   const [addNote, setAddNote] = useState("");
@@ -73,7 +74,9 @@ export default function Products() {
   if (error) return <div className="p-6 form-error">{error.message}</div>;
 
   const allProducts = data?.items || [];
+  const categories = [...new Set(allProducts.map((p) => p.category).filter(Boolean))].sort();
   const filtered = allProducts.filter((p) => {
+    if (categoryFilter !== "all" && p.category !== categoryFilter) return false;
     const stock = p.stock ?? 0;
     if (statusFilter === "in_stock") return stock > 0;
     if (statusFilter === "out") return stock === 0;
@@ -146,7 +149,20 @@ export default function Products() {
             />
           </label>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              className="form-field w-auto py-1.5 text-xs font-semibold"
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              aria-label="Filter by category"
+            >
+              <option value="all">All categories</option>
+              {categories.map((cat) => (
+                <option key={cat} value={cat}>
+                  {cat}
+                </option>
+              ))}
+            </select>
             {[
               { id: "all", label: "All" },
               { id: "in_stock", label: "In Stock" },

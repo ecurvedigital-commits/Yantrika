@@ -3,7 +3,7 @@ export const APP_TABS = [
   { key: "pos", label: "POS Billing (Sell)" },
   { key: "receive", label: "Receive Stock (GRN)" },
   { key: "lookup", label: "Scan & Lookup" },
-  { key: "materials", label: "Materials" },
+  { key: "materials", label: "Raw Materials" },
   { key: "products", label: "Products & Stock" },
   { key: "yantras", label: "Yantras & BOM" },
   { key: "orders", label: "Production Orders" },

@@ -1,11 +1,12 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { ArrowLeft, ChevronDown, ChevronUp, Download, Plus, Printer, Truck } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronUp, Download, MapPin, Plus, Printer, Truck } from "lucide-react";
 import { Link, useParams } from "react-router-dom";
 import { CustomerOrderModal } from "../components/CustomerOrderModal.jsx";
 import { DeliverOrderModal } from "../components/DeliverOrderModal.jsx";
 import { PageHeader, Panel, PrimaryButton, SecondaryButton } from "../components/PageHeader.jsx";
+import { ShippingLabelModal } from "../components/ShippingLabelModal.jsx";
 import { PageSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../services/api.js";
 import { handleCustomerReceiptPdf } from "../utils/receiptPdf.js";
@@ -23,6 +24,7 @@ export default function CustomerDetail() {
   const [expandedId, setExpandedId] = useState(null);
   const [showNewOrder, setShowNewOrder] = useState(false);
   const [deliverOrder, setDeliverOrder] = useState(null);
+  const [labelOrder, setLabelOrder] = useState(null);
   const [downloading, setDownloading] = useState(false);
 
   const { data, isLoading, error } = useQuery({
@@ -82,6 +84,10 @@ export default function CustomerDetail() {
             <SecondaryButton onClick={() => runReceipt(undefined, undefined, "print")} disabled={downloading}>
               <Printer className="h-4 w-4" />
               Print full receipt
+            </SecondaryButton>
+            <SecondaryButton onClick={() => setLabelOrder({ customer, order: null })}>
+              <MapPin className="h-4 w-4" />
+              Shipping Label
             </SecondaryButton>
             <PrimaryButton onClick={() => setShowNewOrder(true)}>
               <Plus className="h-4 w-4" />
@@ -165,6 +171,15 @@ export default function CustomerDetail() {
                           className="rounded-xl border border-slate-200 p-2 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300"
                         >
                           <Printer className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setLabelOrder({ customer, order: ord })}
+                          title={`Shipping label for ${ord.orderNo}`}
+                          aria-label={`Shipping label for ${ord.orderNo}`}
+                          className="rounded-xl border border-slate-200 p-2 text-indigo-600 hover:bg-indigo-50 dark:border-slate-700 dark:text-indigo-400"
+                        >
+                          <MapPin className="h-3.5 w-3.5" />
                         </button>
                       </>
                     ) : null}
@@ -257,6 +272,9 @@ export default function CustomerDetail() {
       ) : null}
 
       {deliverOrder ? <DeliverOrderModal order={deliverOrder} onClose={() => setDeliverOrder(null)} /> : null}
+      {labelOrder ? (
+        <ShippingLabelModal customer={labelOrder.customer} order={labelOrder.order} onClose={() => setLabelOrder(null)} />
+      ) : null}
     </div>
   );
 }

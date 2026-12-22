@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { Download, Pencil, Plus, Printer, Search, Trash2, Truck } from "lucide-react";
-import { Link } from "react-router-dom";
+import { Download, Factory, MapPin, Pencil, Plus, Printer, Search, Trash2, Truck } from "lucide-react";
+import { Link, useNavigate } from "react-router-dom";
 import { CustomerOrderModal } from "../components/CustomerOrderModal.jsx";
 import { DeliverOrderModal } from "../components/DeliverOrderModal.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { PageHeader, Panel, PrimaryButton, SecondaryButton } from "../components/PageHeader.jsx";
+import { ShippingLabelModal } from "../components/ShippingLabelModal.jsx";
 import { PageSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../services/api.js";
 import { handleCustomerReceiptPdf } from "../utils/receiptPdf.js";
@@ -20,6 +21,7 @@ const BADGE_STYLE = {
 };
 
 export default function CustomerOrders() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [q, setQ] = useState("");
   const [status, setStatus] = useState("");
@@ -32,6 +34,7 @@ export default function CustomerOrders() {
   const [editItems, setEditItems] = useState([]);
   const [editNotes, setEditNotes] = useState("");
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [labelTarget, setLabelTarget] = useState(null);
 
   const customersQuery = useQuery({
     queryKey: ["customers", "filter-dropdown"],
@@ -74,6 +77,32 @@ export default function CustomerOrders() {
       toast.success(res?.message || "Order updated");
       invalidateAll();
       setDeleteTarget(null);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const produceMutation = useMutation({
+    mutationFn: async (ord) => {
+      const pendingItems = (ord.items || []).filter((it) => (it.pendingQty ?? 0) > 0 && it.yantra);
+      if (pendingItems.length === 0) {
+        throw new Error("No pending product items in this order to produce.");
+      }
+      const created = [];
+      for (const it of pendingItems) {
+        const res = await api.orders.create({
+          yantraId: it.yantra,
+          quantity: Math.ceil(it.pendingQty),
+          customer: `${ord.customer?.name || "Customer"}${ord.customer?.phone ? ` (${ord.customer.phone})` : ""} · ${ord.orderNo}`,
+        });
+        created.push(res.order.orderNumber);
+      }
+      return created;
+    },
+    onSuccess: (nums) => {
+      toast.success(`Sent to Production (Open): ${nums.join(", ")}`);
+      queryClient.invalidateQueries({ queryKey: ["orders"] });
+      queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+      navigate("/orders");
     },
     onError: (err) => toast.error(err.message),
   });
@@ -238,7 +267,27 @@ export default function CustomerOrders() {
                             >
                               <Printer className="h-3.5 w-3.5" />
                             </button>
+                            <button
+                              type="button"
+                              onClick={() => setLabelTarget(ord)}
+                              aria-label={`Shipping label for ${ord.orderNo}`}
+                              title="Print Shipping Label (Flipkart / Amazon style)"
+                              className="rounded-xl border border-slate-200 p-2 text-indigo-600 hover:bg-indigo-50 dark:border-slate-700 dark:text-indigo-400"
+                            >
+                              <MapPin className="h-3.5 w-3.5" />
+                            </button>
                           </>
+                        ) : null}
+                        {canDeliver && (ord.items || []).some((it) => (it.pendingQty ?? 0) > 0 && it.yantra) ? (
+                          <SecondaryButton
+                            className="min-h-[34px] px-2.5 py-1 text-xs"
+                            disabled={produceMutation.isPending}
+                            onClick={() => produceMutation.mutate(ord)}
+                            title="Confirm and send pending quantity to Production Orders (Open)"
+                          >
+                            <Factory className="h-3.5 w-3.5" />
+                            + Produce
+                          </SecondaryButton>
                         ) : null}
                         {canDeliver ? (
                           <PrimaryButton className="min-h-[34px] px-3 py-1 text-xs" onClick={() => setDeliverTarget(ord)}>
@@ -395,6 +444,10 @@ export default function CustomerOrders() {
             </PrimaryButton>
           </div>
         </Modal>
+      ) : null}
+
+      {labelTarget ? (
+        <ShippingLabelModal customer={labelTarget.customer} order={labelTarget} onClose={() => setLabelTarget(null)} />
       ) : null}
     </div>
   );

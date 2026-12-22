@@ -1,13 +1,20 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { IndianRupee, Repeat, ShoppingBag, Users, Wallet } from "lucide-react";
+import { ArrowRight, IndianRupee, Repeat, ShoppingBag, Users, Wallet } from "lucide-react";
 import { Link, useNavigate } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { BubbleIcon } from "../components/BubbleIcon.jsx";
 import { PageHeader, Panel } from "../components/PageHeader.jsx";
 import { PageSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../services/api.js";
-import { formatInr } from "../utils/sound.js";
+import { cleanUnit, formatInr } from "../utils/sound.js";
+
+const BADGE_STYLE = {
+  pending: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
+  partial: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
+  delivered: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
+  cancelled: "bg-rose-500/15 text-rose-600 dark:text-rose-300",
+};
 
 export default function CustomerAnalytics() {
   const navigate = useNavigate();
@@ -27,16 +34,23 @@ export default function CustomerAnalytics() {
       }),
   });
 
+  const ordersQuery = useQuery({
+    queryKey: ["customer-orders", "analytics-list"],
+    queryFn: () => api.customerOrders.list({ limit: 50 }),
+    retry: false,
+  });
+
   if (isLoading) return <PageSkeleton />;
   if (error) return <div className="p-6 form-error">{error.message}</div>;
 
   const { kpis, topCustomers } = data;
+  const allOrders = ordersQuery.data?.items || [];
   const kpiCards = [
-    { label: "Total Customers", value: kpis.totalCustomers, icon: Users, tone: "indigo" },
-    { label: "Active Customers", value: kpis.activeCustomers, icon: ShoppingBag, tone: "sky" },
-    { label: "Repeat Customers", value: kpis.repeatCustomers, icon: Repeat, tone: "emerald" },
-    { label: "Avg Order Value", value: formatInr(kpis.averageOrderValue), icon: IndianRupee, tone: "amber" },
-    { label: "Total Pending Value", value: formatInr(kpis.totalPendingValue), icon: Wallet, tone: "rose" },
+    { label: "Total Customers", value: kpis.totalCustomers, icon: Users, tone: "indigo", to: "/customers" },
+    { label: "Active Customers", value: kpis.activeCustomers, icon: ShoppingBag, tone: "sky", to: "/customers" },
+    { label: "Repeat Customers", value: kpis.repeatCustomers, icon: Repeat, tone: "emerald", to: "/customers" },
+    { label: "Avg Order Value", value: formatInr(kpis.averageOrderValue), icon: IndianRupee, tone: "amber", to: "/customer-orders" },
+    { label: "Total Pending Value", value: formatInr(kpis.totalPendingValue), icon: Wallet, tone: "rose", to: "/customer-orders" },
   ];
 
   return (
@@ -71,13 +85,16 @@ export default function CustomerAnalytics() {
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {kpiCards.map((c) => (
-          <Panel key={c.label} className="p-4">
-            <div className="flex items-center justify-between">
-              <BubbleIcon icon={c.icon} tone={c.tone} size="sm" />
-            </div>
-            <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-slate-500">{c.label}</p>
-            <p className="mt-1 text-2xl font-extrabold text-slate-900 dark:text-white">{c.value}</p>
-          </Panel>
+          <Link key={c.label} to={c.to} className="group block">
+            <Panel className="p-4 transition hover:-translate-y-0.5">
+              <div className="flex items-center justify-between">
+                <BubbleIcon icon={c.icon} tone={c.tone} size="sm" />
+                <ArrowRight className="h-4 w-4 text-slate-400 transition group-hover:translate-x-1 group-hover:text-indigo-500" />
+              </div>
+              <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-slate-500">{c.label}</p>
+              <p className="mt-1 text-2xl font-extrabold text-slate-900 dark:text-white">{c.value}</p>
+            </Panel>
+          </Link>
         ))}
       </section>
 
@@ -158,6 +175,72 @@ export default function CustomerAnalytics() {
                 <tr>
                   <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-400">
                     No customer order data in this period.
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+          </table>
+        </div>
+      </Panel>
+
+      <Panel className="overflow-hidden">
+        <div className="flex items-center justify-between border-b border-slate-200/70 px-5 py-3.5 dark:border-slate-800">
+          <h2 className="text-sm font-bold text-slate-900 dark:text-white">All Customer Orders ({allOrders.length})</h2>
+          <Link to="/customer-orders" className="text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400">
+            Manage orders →
+          </Link>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-slate-200/70 text-xs uppercase text-slate-500 dark:border-slate-800">
+              <tr>
+                <th className="px-4 py-3 font-semibold">Order #</th>
+                <th className="px-4 py-3 font-semibold">Customer</th>
+                <th className="px-4 py-3 font-semibold">Items</th>
+                <th className="px-4 py-3 font-semibold">Status</th>
+                <th className="px-4 py-3 text-right font-semibold">Total</th>
+                <th className="px-4 py-3 text-right font-semibold">Delivered</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+              {allOrders.map((ord) => (
+                <tr key={ord.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/40">
+                  <td className="px-4 py-3 font-mono font-bold text-indigo-600 dark:text-indigo-400">
+                    {ord.orderNo}
+                    <p className="font-sans text-[11px] font-normal text-slate-400">
+                      {new Date(ord.createdAt).toLocaleDateString("en-IN")}
+                    </p>
+                  </td>
+                  <td className="px-4 py-3">
+                    {ord.customer ? (
+                      <Link to={`/customers/${ord.customer.id}`} className="font-bold text-slate-900 hover:text-indigo-600 dark:text-white">
+                        {ord.customer.name}
+                      </Link>
+                    ) : (
+                      "—"
+                    )}
+                  </td>
+                  <td className="px-4 py-3 text-xs">
+                    {(ord.items || []).map((it) => (
+                      <div key={it.id}>
+                        <span className="font-semibold">{it.name}:</span> {it.deliveredQty}/{it.orderedQty} {cleanUnit(it.unit)}
+                        {it.pendingQty > 0 ? <span className="ml-1 font-bold text-amber-600">({it.pendingQty} pending)</span> : null}
+                      </div>
+                    ))}
+                  </td>
+                  <td className="px-4 py-3">
+                    <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold capitalize ${BADGE_STYLE[ord.status] || ""}`}>
+                      {ord.status}
+                    </span>
+                  </td>
+                  <td className="px-4 py-3 text-right font-bold">{formatInr(ord.totalAmount)}</td>
+                  <td className="px-4 py-3 text-right font-semibold text-emerald-600">{formatInr(ord.deliveredAmount)}</td>
+                </tr>
+              ))}
+              {allOrders.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-8 text-center text-sm text-slate-400">
+                    No customer orders recorded yet.
                   </td>
                 </tr>
               ) : null}

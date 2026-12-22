@@ -28,10 +28,17 @@ export default function Pos() {
   const [completedSale, setCompletedSale] = useState(null);
   const [receiptMode, setReceiptMode] = useState("80mm");
   const [selectedProductBarcode, setSelectedProductBarcode] = useState("");
+  const [selectedCustomerId, setSelectedCustomerId] = useState("");
 
   const productsQuery = useQuery({
     queryKey: ["yantras", "pos-products"],
     queryFn: () => api.yantras.list({ limit: 100 }),
+  });
+
+  const customersQuery = useQuery({
+    queryKey: ["customers", "pos-customers"],
+    queryFn: () => api.customers.list({ limit: 100 }),
+    retry: false,
   });
 
   const recentSales = useQuery({
@@ -165,6 +172,7 @@ export default function Pos() {
       setDiscount("0");
       setCustomerName("");
       setCustomerPhone("");
+      setSelectedCustomerId("");
       setIdemKey(createIdempotencyKey("sale"));
       queryClient.invalidateQueries({ queryKey: ["materials"] });
       queryClient.invalidateQueries({ queryKey: ["yantras"] });
@@ -478,6 +486,31 @@ export default function Pos() {
 
           <Panel className="h-fit space-y-4 p-5">
             <h2 className="text-sm font-bold text-slate-900 dark:text-white">Bill summary</h2>
+            {(customersQuery.data?.items || []).length > 0 ? (
+              <label className="block">
+                <span className="form-label">Select Customer (optional)</span>
+                <select
+                  className="form-field text-xs"
+                  value={selectedCustomerId}
+                  onChange={(e) => {
+                    const cid = e.target.value;
+                    setSelectedCustomerId(cid);
+                    const found = (customersQuery.data?.items || []).find((c) => c.id === cid);
+                    if (found) {
+                      setCustomerName(found.name);
+                      setCustomerPhone(found.phone || "");
+                    }
+                  }}
+                >
+                  <option value="">-- Walk-in / Custom customer --</option>
+                  {(customersQuery.data?.items || []).map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} {c.phone ? `(${c.phone})` : ""}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
             <label className="block">
               <span className="form-label">Customer / Dealer name</span>
               <input className="form-field" value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Walk-in Customer" />

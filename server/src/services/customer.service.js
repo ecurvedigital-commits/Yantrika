@@ -130,17 +130,45 @@ export async function getCustomerDetail(id) {
   };
 }
 
+function normalizeAddresses(addresses, fallbackAddress) {
+  const list = Array.isArray(addresses) && addresses.length > 0
+    ? addresses
+    : fallbackAddress
+      ? [{ label: "Primary", line1: fallbackAddress, address: fallbackAddress }]
+      : [];
+
+  return list
+    .map((a) => {
+      const formatted =
+        a.address?.trim() ||
+        [a.line1, a.city, a.state && a.pincode ? `${a.state} - ${a.pincode}` : a.state || a.pincode, a.country]
+          .filter(Boolean)
+          .join(", ");
+      if (!formatted) return null;
+      return {
+        label: (a.label || "Primary").trim(),
+        line1: (a.line1 || "").trim(),
+        city: (a.city || "").trim(),
+        state: (a.state || "").trim(),
+        pincode: (a.pincode || "").trim(),
+        country: (a.country || "India").trim(),
+        address: formatted,
+      };
+    })
+    .filter(Boolean);
+}
+
 export async function createCustomer(data, ctx) {
   let duplicatePhone = false;
   if (data.phone) {
     duplicatePhone = Boolean(await Customer.exists({ phone: data.phone, archivedAt: null }));
   }
-  const payload = { ...data };
-  if (Array.isArray(payload.addresses) && payload.addresses.length > 0) {
-    payload.address = payload.addresses[0].address;
-  } else if (payload.address) {
-    payload.addresses = [{ label: "Primary", address: payload.address }];
-  }
+  const normalized = normalizeAddresses(data.addresses, data.address);
+  const payload = {
+    ...data,
+    addresses: normalized,
+    address: normalized[0]?.address || data.address || "",
+  };
   const created = await Customer.create(payload);
   await audit(ctx, "customer.create", "Customer", created._id, { name: created.name });
   return { customer: toId(created.toObject()), duplicatePhone };
@@ -155,7 +183,9 @@ export async function updateCustomer(id, data, ctx) {
   }
   const payload = { ...data };
   if (Array.isArray(payload.addresses)) {
-    payload.address = payload.addresses[0]?.address || "";
+    const normalized = normalizeAddresses(payload.addresses, payload.address);
+    payload.addresses = normalized;
+    payload.address = normalized[0]?.address || "";
   }
   const updated = await Customer.findByIdAndUpdate(id, { $set: payload }, { new: true, runValidators: true }).lean();
   if (!updated) throw ApiError.notFound("Customer not found");

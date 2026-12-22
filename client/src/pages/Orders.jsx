@@ -189,7 +189,7 @@ export default function Orders() {
                           <Link to={`/pos?order=${encodeURIComponent(order.orderNumber)}`}>
                             <SecondaryButton className="min-h-[30px] w-full px-2.5 py-1 text-xs">
                               <ShoppingCart className="h-3.5 w-3.5" />
-                              Dispatch in POS
+                              Dispatch from Production
                             </SecondaryButton>
                           </Link>
                         </div>

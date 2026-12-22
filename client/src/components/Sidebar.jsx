@@ -31,16 +31,16 @@ import { BubbleIcon } from "./BubbleIcon.jsx";
 import { YantrikaLogo } from "./YantrikaLogo.jsx";
 
 const NAV_ITEMS = [
-  { to: "/dashboard", tab: "dashboard", label: "Overview", icon: LayoutDashboard, tone: "indigo" },
+  { to: "/dashboard", tab: "dashboard", label: "Dashboard", icon: LayoutDashboard, tone: "indigo" },
   { to: "/pos", tab: "pos", label: "POS Billing (Sell)", icon: ShoppingCart, tone: "emerald" },
   { to: "/receive", tab: "receive", label: "Receive Stock (GRN)", icon: PackagePlus, tone: "sky" },
   { to: "/lookup", tab: "lookup", label: "Scan & Lookup", icon: Search, tone: "indigo" },
-  { to: "/materials", tab: "materials", label: "Materials", icon: Boxes, tone: "emerald" },
+  { to: "/materials", tab: "materials", label: "Raw Materials", icon: Boxes, tone: "emerald" },
   { to: "/products", tab: "products", label: "Products & Stock", icon: Sparkles, tone: "emerald" },
   { to: "/yantras", tab: "yantras", label: "Yantras & BOM", icon: Sparkles, tone: "indigo" },
   { to: "/orders", tab: "orders", label: "Production Orders", icon: ClipboardList, tone: "amber" },
   { to: "/customers", tab: "customers", label: "Customers", icon: UserCheck, tone: "sky" },
-  { to: "/customer-orders", tab: "orders", label: "Customer Orders", icon: ShoppingBag, tone: "indigo" },
+  { to: "/customer-orders", tab: "orders", label: "Customer Order Status", icon: ShoppingBag, tone: "indigo" },
   { to: "/analytics/customers", tab: "customer_analytics", label: "Customer Analytics", icon: BarChart3, tone: "emerald" },
   { to: "/alerts", tab: "alerts", label: "Alerts", icon: AlertTriangle, tone: "rose" },
   { to: "/sales", tab: "sales", label: "Sales History", icon: Receipt, tone: "emerald" },

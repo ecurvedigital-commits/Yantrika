@@ -23,9 +23,17 @@ export const customerQuerySchema = z
 const addressEntrySchema = z
   .object({
     label: optionalTrimmed(40),
-    address: trimmed(1, 300),
+    line1: optionalTrimmed(200),
+    city: optionalTrimmed(80),
+    state: optionalTrimmed(80),
+    pincode: optionalTrimmed(20),
+    country: optionalTrimmed(80),
+    address: optionalTrimmed(400),
   })
-  .strict();
+  .strict()
+  .refine((a) => Boolean(a.address || a.line1 || a.city), {
+    message: "Enter street/address or city",
+  });
 
 export const createCustomerSchema = z
   .object({

@@ -54,7 +54,9 @@ function shapeCustomerOrder(order) {
   return {
     ...rest,
     customerId: String(cust?._id ?? customer),
-    customer: cust ? { id: String(cust._id), name: cust.name, phone: cust.phone || "" } : null,
+    customer: cust
+      ? { id: String(cust._id), name: cust.name, phone: cust.phone || "", address: cust.address || "", addresses: cust.addresses || [] }
+      : null,
     createdBy:
       createdBy && typeof createdBy === "object" && createdBy.name
         ? { id: String(createdBy._id), name: createdBy.name }
@@ -98,7 +100,7 @@ export async function listCustomerOrders(query) {
       .sort(sortSpec(query.sort, ["createdAt", "orderNo", "status", "totalAmount"]))
       .skip(paging.skip)
       .limit(paging.limit)
-      .populate({ path: "customer", select: "name phone" })
+      .populate({ path: "customer", select: "name phone address addresses" })
       .populate({ path: "createdBy", select: "name" })
       .lean(),
     CustomerOrder.countDocuments(filter),
@@ -109,7 +111,7 @@ export async function listCustomerOrders(query) {
 
 export async function getCustomerOrder(id) {
   const order = await CustomerOrder.findById(id)
-    .populate({ path: "customer", select: "name phone email address gstin" })
+    .populate({ path: "customer", select: "name phone email address addresses gstin" })
     .populate({ path: "createdBy", select: "name" })
     .lean();
   if (!order) throw ApiError.notFound("Order not found");
@@ -357,7 +359,7 @@ export async function deleteOrCancelCustomerOrder(id, ctx) {
   const hasDelivered = order.items.some((it) => (it.deliveredQty || 0) > 0);
   if (hasDelivered) {
     const updated = await CustomerOrder.findByIdAndUpdate(id, { $set: { status: "cancelled" } }, { new: true })
-      .populate({ path: "customer", select: "name phone" })
+      .populate({ path: "customer", select: "name phone address addresses" })
       .lean();
     await audit(ctx, "customer_order.cancel", "CustomerOrder", id, { orderNo: order.orderNo });
     invalidateDashboard();

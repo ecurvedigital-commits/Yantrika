@@ -16,7 +16,7 @@ router.use(authenticate);
 
 router.get("/image/:itemType/:id", authorize(...ROLE_GROUPS.everyone), validate({ params: barcodeImageParamSchema, query: barcodeImageQuerySchema }), controller.image);
 router.post("/assign", authorize(...ROLE_GROUPS.staff), validate({ body: assignBarcodeSchema }), controller.assign);
-router.post("/generate", authorize(...ROLE_GROUPS.staff), validate({ body: generateBarcodeSchema }), controller.generate);
+router.post("/generate", authorize(...ROLE_GROUPS.admin), validate({ body: generateBarcodeSchema }), controller.generate);
 router.get("/:code", authorize(...ROLE_GROUPS.everyone), scanLimiter, validate({ params: barcodeCodeParamSchema }), controller.resolve);
 
 export default router;

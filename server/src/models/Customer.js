@@ -10,7 +10,12 @@ const customerSchema = new mongoose.Schema(
       type: [
         {
           label: { type: String, trim: true, maxlength: 40, default: "Primary" },
-          address: { type: String, required: true, trim: true, maxlength: 300 },
+          line1: { type: String, trim: true, maxlength: 200, default: "" },
+          city: { type: String, trim: true, maxlength: 80, default: "" },
+          state: { type: String, trim: true, maxlength: 80, default: "" },
+          pincode: { type: String, trim: true, maxlength: 20, default: "" },
+          country: { type: String, trim: true, maxlength: 80, default: "India" },
+          address: { type: String, required: true, trim: true, maxlength: 400 },
         },
       ],
       default: [],

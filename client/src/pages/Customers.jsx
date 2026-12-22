@@ -1,16 +1,18 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { Eye, Pencil, Plus, RotateCcw, Search, Trash2, UserCheck } from "lucide-react";
+import { Eye, MapPin, Pencil, Plus, RotateCcw, Search, Trash2, UserCheck } from "lucide-react";
 import { Link } from "react-router-dom";
 import { BubbleIcon } from "../components/BubbleIcon.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { PageHeader, Panel, PrimaryButton, SecondaryButton } from "../components/PageHeader.jsx";
+import { ShippingLabelModal } from "../components/ShippingLabelModal.jsx";
 import { PageSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../services/api.js";
 import { formatInr } from "../utils/sound.js";
 
-const BLANK = { name: "", phone: "", email: "", gstin: "", notes: "", addresses: [{ label: "Primary", address: "" }] };
+const BLANK_ADDR = { label: "Primary", line1: "", city: "", state: "", pincode: "", country: "India" };
+const BLANK = { name: "", phone: "", email: "", gstin: "", notes: "", addresses: [{ ...BLANK_ADDR }] };
 
 export default function Customers() {
   const queryClient = useQueryClient();
@@ -22,6 +24,7 @@ export default function Customers() {
   const [form, setForm] = useState(BLANK);
   const [editTarget, setEditTarget] = useState(null);
   const [deleteTarget, setDeleteTarget] = useState(null);
+  const [labelCustomer, setLabelCustomer] = useState(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["customers", query, sort, page, archived],
@@ -93,10 +96,17 @@ export default function Customers() {
     setEditTarget(c);
     const existingAddresses =
       Array.isArray(c.addresses) && c.addresses.length > 0
-        ? c.addresses.map((a) => ({ label: a.label || "Primary", address: a.address || "" }))
+        ? c.addresses.map((a) => ({
+            label: a.label || "Primary",
+            line1: a.line1 || a.address || "",
+            city: a.city || "",
+            state: a.state || "",
+            pincode: a.pincode || "",
+            country: a.country || "India",
+          }))
         : c.address
-          ? [{ label: "Primary", address: c.address }]
-          : [{ label: "Primary", address: "" }];
+          ? [{ label: "Primary", line1: c.address, city: "", state: "", pincode: "", country: "India" }]
+          : [{ ...BLANK_ADDR }];
     setForm({
       name: c.name || "",
       phone: c.phone || "",
@@ -218,6 +228,15 @@ export default function Customers() {
                         <Eye className="h-3.5 w-3.5" />
                         View
                       </Link>
+                      <button
+                        type="button"
+                        onClick={() => setLabelCustomer(c)}
+                        aria-label={`Shipping label for ${c.name}`}
+                        title="Shipping & Delivery Label"
+                        className="rounded-xl border border-slate-200 p-2 text-indigo-600 hover:bg-indigo-50 dark:border-slate-700 dark:text-indigo-400"
+                      >
+                        <MapPin className="h-3.5 w-3.5" />
+                      </button>
                       {archived ? (
                         <SecondaryButton
                           className="min-h-[32px] px-2.5 py-1 text-xs"
@@ -285,14 +304,32 @@ export default function Customers() {
             setShowAdd(false);
             setEditTarget(null);
           }}
-          size="max-w-xl"
+          size="max-w-2xl"
         >
           <form
             className="grid gap-4 sm:grid-cols-2"
             onSubmit={(e) => {
               e.preventDefault();
               const cleanAddresses = (form.addresses || [])
-                .map((a) => ({ label: (a.label || "Primary").trim(), address: (a.address || "").trim() }))
+                .map((a) => {
+                  const line1 = (a.line1 || "").trim();
+                  const city = (a.city || "").trim();
+                  const state = (a.state || "").trim();
+                  const pincode = (a.pincode || "").trim();
+                  const country = (a.country || "India").trim();
+                  const formatted = [line1, city, state && pincode ? `${state} - ${pincode}` : state || pincode, country]
+                    .filter(Boolean)
+                    .join(", ");
+                  return {
+                    label: (a.label || "Primary").trim(),
+                    line1,
+                    city,
+                    state,
+                    pincode,
+                    country,
+                    address: formatted,
+                  };
+                })
                 .filter((a) => a.address);
               const payload = {
                 name: form.name,
@@ -330,15 +367,15 @@ export default function Customers() {
               <span className="form-label">Notes</span>
               <input className="form-field" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} />
             </label>
-            <div className="space-y-2 sm:col-span-2">
+            <div className="space-y-3 sm:col-span-2">
               <div className="flex items-center justify-between">
-                <span className="form-label mb-0">Addresses</span>
+                <span className="form-label mb-0">Delivery Addresses (Full Address, City, State, Pincode, Country)</span>
                 <SecondaryButton
                   className="min-h-[30px] px-2.5 py-1 text-xs"
                   onClick={() =>
                     setForm((prev) => ({
                       ...prev,
-                      addresses: [...(prev.addresses || []), { label: "Delivery", address: "" }],
+                      addresses: [...(prev.addresses || []), { ...BLANK_ADDR, label: "Delivery" }],
                     }))
                   }
                 >
@@ -347,43 +384,91 @@ export default function Customers() {
                 </SecondaryButton>
               </div>
               {(form.addresses || []).map((addr, idx) => (
-                <div key={idx} className="grid gap-2 sm:grid-cols-[120px_1fr_auto]">
-                  <input
-                    className="form-field text-xs"
-                    placeholder="Label (Home/Shop)"
-                    value={addr.label}
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        addresses: prev.addresses.map((a, i) => (i === idx ? { ...a, label: e.target.value } : a)),
-                      }))
-                    }
-                  />
-                  <input
-                    className="form-field text-xs"
-                    placeholder="Full address"
-                    value={addr.address}
-                    onChange={(e) =>
-                      setForm((prev) => ({
-                        ...prev,
-                        addresses: prev.addresses.map((a, i) => (i === idx ? { ...a, address: e.target.value } : a)),
-                      }))
-                    }
-                  />
-                  <button
-                    type="button"
-                    disabled={(form.addresses || []).length <= 1}
-                    onClick={() =>
-                      setForm((prev) => ({
-                        ...prev,
-                        addresses: prev.addresses.filter((_, i) => i !== idx),
-                      }))
-                    }
-                    aria-label="Remove address"
-                    className="rounded-xl border border-slate-200 p-2 text-rose-600 hover:bg-rose-50 disabled:opacity-40 dark:border-slate-700"
-                  >
-                    <Trash2 className="h-4 w-4" />
-                  </button>
+                <div key={idx} className="space-y-2 rounded-2xl border border-slate-200/80 p-3 dark:border-slate-800">
+                  <div className="flex items-center gap-2">
+                    <input
+                      className="form-field w-32 text-xs font-semibold"
+                      placeholder="Label (Home/Shop)"
+                      value={addr.label}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          addresses: prev.addresses.map((a, i) => (i === idx ? { ...a, label: e.target.value } : a)),
+                        }))
+                      }
+                    />
+                    <input
+                      className="form-field flex-1 text-xs"
+                      placeholder="House / Street / Area / Landmark"
+                      value={addr.line1}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          addresses: prev.addresses.map((a, i) => (i === idx ? { ...a, line1: e.target.value } : a)),
+                        }))
+                      }
+                    />
+                    <button
+                      type="button"
+                      disabled={(form.addresses || []).length <= 1}
+                      onClick={() =>
+                        setForm((prev) => ({
+                          ...prev,
+                          addresses: prev.addresses.filter((_, i) => i !== idx),
+                        }))
+                      }
+                      aria-label="Remove address"
+                      className="rounded-xl border border-slate-200 p-2 text-rose-600 hover:bg-rose-50 disabled:opacity-40 dark:border-slate-700"
+                    >
+                      <Trash2 className="h-4 w-4" />
+                    </button>
+                  </div>
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    <input
+                      className="form-field text-xs"
+                      placeholder="City"
+                      value={addr.city}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          addresses: prev.addresses.map((a, i) => (i === idx ? { ...a, city: e.target.value } : a)),
+                        }))
+                      }
+                    />
+                    <input
+                      className="form-field text-xs"
+                      placeholder="State"
+                      value={addr.state}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          addresses: prev.addresses.map((a, i) => (i === idx ? { ...a, state: e.target.value } : a)),
+                        }))
+                      }
+                    />
+                    <input
+                      className="form-field text-xs"
+                      placeholder="Pincode"
+                      value={addr.pincode}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          addresses: prev.addresses.map((a, i) => (i === idx ? { ...a, pincode: e.target.value } : a)),
+                        }))
+                      }
+                    />
+                    <input
+                      className="form-field text-xs"
+                      placeholder="Country"
+                      value={addr.country}
+                      onChange={(e) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          addresses: prev.addresses.map((a, i) => (i === idx ? { ...a, country: e.target.value } : a)),
+                        }))
+                      }
+                    />
+                  </div>
                 </div>
               ))}
             </div>
@@ -421,6 +506,8 @@ export default function Customers() {
           </div>
         </Modal>
       ) : null}
+
+      {labelCustomer ? <ShippingLabelModal customer={labelCustomer} onClose={() => setLabelCustomer(null)} /> : null}
     </div>
   );
 }
