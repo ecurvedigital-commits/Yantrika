@@ -85,9 +85,9 @@ async function salesTrend() {
 
 async function buildSummary() {
   const todayStart = new Date(new Date().setHours(0, 0, 0, 0));
-  const [materials, yantraCount, latestOrders, statusRows, alerts, demand, trend, sTrend, recentYantras, movementsToday, salesTodayAgg, customerCount, custStatusRows, latestCustomerOrders] = await Promise.all([
+  const [materials, allYantras, latestOrders, statusRows, alerts, demand, trend, sTrend, recentYantras, movementsToday, salesTodayAgg, customerCount, custStatusRows, latestCustomerOrders, pendingCustOrders] = await Promise.all([
     Material.find({ archivedAt: null }, { name: 1, code: 1, unit: 1, stock: 1, minimumStock: 1 }).sort({ name: 1 }).lean(),
-    Yantra.countDocuments({ archivedAt: null }),
+    Yantra.find({ archivedAt: null }, { name: 1, code: 1, stock: 1 }).sort({ name: 1 }).lean(),
     Order.find({}, { orderNumber: 1, yantraId: 1, quantity: 1, customer: 1, status: 1, createdAt: 1, materialsIssuedAt: 1 })
       .sort({ createdAt: -1 })
       .limit(6)
@@ -111,7 +111,19 @@ async function buildSummary() {
       .limit(5)
       .populate({ path: "customer", select: "name phone" })
       .lean(),
+    CustomerOrder.find({ status: { $in: ["pending", "partial"] } }, { items: 1 }).lean(),
   ]);
+
+  const yantraCount = allYantras.length;
+  const productDemandMap = new Map();
+  for (const co of pendingCustOrders) {
+    for (const item of co.items ?? []) {
+      const pending = Math.max(0, (item.orderedQty ?? 0) - (item.deliveredQty ?? 0));
+      if (pending <= 0) continue;
+      const key = String(item.itemId);
+      productDemandMap.set(key, (productDemandMap.get(key) ?? 0) + pending);
+    }
+  }
 
   const statusCounts = Object.fromEntries(ORDER_STATUSES.map((status) => [status, 0]));
   for (const row of statusRows) statusCounts[row._id] = row.count;
@@ -169,14 +181,43 @@ async function buildSummary() {
     })),
     yantras: recentYantras.map((yantra) => ({ ...toId(yantra), materialCount: yantra.materials.length, materials: undefined })),
     charts: {
-      stockLevels: materials.slice(0, 12).map((material) => ({
-        name: material.name,
-        code: material.code,
-        unit: material.unit,
-        stock: material.stock,
-        minimumStock: material.minimumStock,
-        demand: demand[String(material._id)] ?? 0,
-      })),
+      stockLevels: materials
+        .map((material) => {
+          const d = demand[String(material._id)] ?? 0;
+          const label = material.name.length > 14 ? `${material.name.slice(0, 13)}…` : material.name;
+          return {
+            name: material.name,
+            label,
+            code: material.code,
+            unit: material.unit,
+            stock: material.stock,
+            minimumStock: material.minimumStock,
+            demand: d,
+            _priority:
+              (d > material.stock ? 3 : 0) +
+              (material.stock <= material.minimumStock ? 2 : 0) +
+              (d > 0 ? 1 : 0),
+          };
+        })
+        .sort((a, b) => b._priority - a._priority || b.demand - a.demand || b.stock - a.stock)
+        .slice(0, 10)
+        .map(({ _priority, ...rest }) => rest),
+      productStockLevels: allYantras
+        .map((yantra) => {
+          const d = productDemandMap.get(String(yantra._id)) ?? 0;
+          const label = yantra.name.length > 14 ? `${yantra.name.slice(0, 13)}…` : yantra.name;
+          return {
+            name: yantra.name,
+            label,
+            code: yantra.code,
+            unit: "pcs",
+            stock: yantra.stock ?? 0,
+            minimumStock: 0,
+            demand: d,
+          };
+        })
+        .sort((a, b) => b.demand - a.demand || b.stock - a.stock)
+        .slice(0, 10),
       movementTrend: trend,
       salesTrend: sTrend,
       orderStatus: ORDER_STATUSES.map((status) => ({ status, count: statusCounts[status] })),

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, Boxes, ClipboardList, QrCode, ShoppingBag, Sparkles, UserCheck } from "lucide-react";
 import { Link } from "react-router-dom";
@@ -39,10 +40,74 @@ const CUST_STATUS_COLORS = {
   cancelled: "#f43f5e",
 };
 
+function StockTooltip({ active, payload, showMinimum = true }) {
+  if (!active || !payload?.length) return null;
+  const item = payload[0]?.payload;
+  if (!item) return null;
+  const unit = item.unit || "pcs";
+  const shortage = Math.max(0, (item.demand ?? 0) - (item.stock ?? 0));
+  const isLow = showMinimum && (item.stock ?? 0) <= (item.minimumStock ?? 0);
+
+  return (
+    <div className="min-w-[200px] rounded-2xl border border-slate-700/60 bg-slate-900/95 p-3 text-xs text-slate-100 shadow-xl backdrop-blur">
+      <div className="mb-2 border-b border-slate-700/70 pb-1.5">
+        <p className="font-bold text-white">{item.name}</p>
+        <p className="text-[10px] font-semibold uppercase tracking-wider text-slate-400">{item.code}</p>
+      </div>
+      <div className="space-y-1">
+        <div className="flex items-center justify-between gap-4">
+          <span className="flex items-center gap-1.5 text-indigo-300">
+            <span className="h-2 w-2 rounded-full bg-indigo-500" />
+            Available Stock
+          </span>
+          <span className="font-bold text-white">
+            {Number(item.stock ?? 0).toLocaleString("en-IN")} {unit}
+          </span>
+        </div>
+        <div className="flex items-center justify-between gap-4">
+          <span className="flex items-center gap-1.5 text-sky-300">
+            <span className="h-2 w-2 rounded-full bg-sky-500" />
+            Order Demand
+          </span>
+          <span className="font-bold text-white">
+            {Number(item.demand ?? 0).toLocaleString("en-IN")} {unit}
+          </span>
+        </div>
+        {showMinimum ? (
+          <div className="flex items-center justify-between gap-4">
+            <span className="flex items-center gap-1.5 text-amber-300">
+              <span className="h-2 w-2 rounded-full bg-amber-500" />
+              Min. Alert Level
+            </span>
+            <span className="font-bold text-white">
+              {Number(item.minimumStock ?? 0).toLocaleString("en-IN")} {unit}
+            </span>
+          </div>
+        ) : null}
+      </div>
+      <div className="mt-2 border-t border-slate-700/70 pt-1.5 text-[11px] font-semibold">
+        {shortage > 0 ? (
+          <span className="text-rose-400">
+            Short by {shortage.toLocaleString("en-IN")} {unit}
+          </span>
+        ) : isLow ? (
+          <span className="text-amber-400">Below min. alert level</span>
+        ) : (
+          <span className="text-emerald-400">Stock healthy</span>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export default function Dashboard() {
-  const { data, isLoading, error } = useQuery({
+  const [stockView, setStockView] = useState("materials");
+  const { data, isLoading, error, dataUpdatedAt } = useQuery({
     queryKey: ["dashboard"],
     queryFn: api.dashboard.summary,
+    refetchInterval: 10_000,
+    refetchOnWindowFocus: true,
+    staleTime: 0,
   });
 
   if (isLoading) return <PageSkeleton />;
@@ -109,31 +174,85 @@ export default function Dashboard() {
 
       <section className="grid gap-6 lg:grid-cols-3">
         <Panel className="p-5 lg:col-span-2">
-          <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="mb-3 flex flex-wrap items-start justify-between gap-3">
             <div>
-              <h2 className="text-sm font-bold text-slate-900 dark:text-white">Stock levels vs planned demand</h2>
-              <p className="text-xs text-slate-500">Current stock compared against reorder level and open order demand.</p>
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-sm font-bold text-slate-900 dark:text-white">Live Stock vs Order Demand</h2>
+                <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/10 px-2 py-0.5 text-[10px] font-bold text-emerald-600 dark:text-emerald-300">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-emerald-500" />
+                  Live{dataUpdatedAt ? ` · ${new Date(dataUpdatedAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" })}` : ""}
+                </span>
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500">
+                {stockView === "materials"
+                  ? "Real-time raw material stock compared with open production demand and minimum alert levels."
+                  : "Real-time finished yantra stock compared with pending customer orders."}
+              </p>
             </div>
-            <LottieBadge type="chartRise" className="h-12 w-12 shrink-0" />
+            <div className="flex items-center gap-2">
+              <div className="inline-flex rounded-xl bg-slate-100 p-0.5 text-xs font-semibold dark:bg-slate-800">
+                <button
+                  type="button"
+                  onClick={() => setStockView("materials")}
+                  className={`rounded-lg px-2.5 py-1 transition ${
+                    stockView === "materials"
+                      ? "bg-white text-indigo-600 shadow-sm dark:bg-slate-900 dark:text-indigo-400"
+                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                  }`}
+                >
+                  Raw Materials
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setStockView("products")}
+                  className={`rounded-lg px-2.5 py-1 transition ${
+                    stockView === "products"
+                      ? "bg-white text-indigo-600 shadow-sm dark:bg-slate-900 dark:text-indigo-400"
+                      : "text-slate-500 hover:text-slate-800 dark:text-slate-400"
+                  }`}
+                >
+                  Finished Products
+                </button>
+              </div>
+              <LottieBadge type="chartRise" className="hidden h-10 w-10 shrink-0 sm:block" />
+            </div>
           </div>
+
+          <div className="mb-3 flex flex-wrap items-center gap-4 text-xs font-medium text-slate-600 dark:text-slate-300">
+            <span className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-indigo-500" />
+              Available Stock
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-sm bg-sky-500" />
+              Order Demand
+            </span>
+            {stockView === "materials" ? (
+              <span className="flex items-center gap-1.5">
+                <span className="h-2.5 w-2.5 rounded-sm bg-amber-500" />
+                Min. Alert Level
+              </span>
+            ) : null}
+          </div>
+
           <div className="h-64 w-full">
             <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={charts.stockLevels} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" />
-                <XAxis dataKey="code" tick={{ fontSize: 11, fill: "#64748b" }} />
+              <BarChart
+                data={stockView === "materials" ? charts.stockLevels : (charts.productStockLevels ?? [])}
+                margin={{ top: 8, right: 8, left: -12, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.2)" vertical={false} />
+                <XAxis dataKey="label" tick={{ fontSize: 11, fill: "#64748b" }} interval={0} />
                 <YAxis tick={{ fontSize: 11, fill: "#64748b" }} />
                 <Tooltip
-                  contentStyle={{
-                    borderRadius: "12px",
-                    border: "1px solid rgba(148,163,184,0.25)",
-                    background: "rgba(15,23,42,0.92)",
-                    color: "#f8fafc",
-                    fontSize: "12px",
-                  }}
+                  cursor={{ fill: "rgba(99, 102, 241, 0.08)", radius: 8 }}
+                  content={<StockTooltip showMinimum={stockView === "materials"} />}
                 />
-                <Bar dataKey="stock" name="In stock" fill="#6366f1" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="demand" name="Planned demand" fill="#0ea5e9" radius={[6, 6, 0, 0]} />
-                <Bar dataKey="minimumStock" name="Reorder level" fill="#f59e0b" radius={[6, 6, 0, 0]} />
+                <Bar dataKey="stock" name="Available Stock" fill="#6366f1" radius={[6, 6, 0, 0]} maxBarSize={28} />
+                <Bar dataKey="demand" name="Order Demand" fill="#0ea5e9" radius={[6, 6, 0, 0]} maxBarSize={28} />
+                {stockView === "materials" ? (
+                  <Bar dataKey="minimumStock" name="Min. Alert Level" fill="#f59e0b" radius={[6, 6, 0, 0]} maxBarSize={28} />
+                ) : null}
               </BarChart>
             </ResponsiveContainer>
           </div>
