@@ -4,6 +4,7 @@ import { ArrowRight, IndianRupee, Repeat, ShoppingBag, Users, Wallet } from "luc
 import { Link, useNavigate } from "react-router-dom";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { BubbleIcon } from "../components/BubbleIcon.jsx";
+import { Modal } from "../components/Modal.jsx";
 import { PageHeader, Panel } from "../components/PageHeader.jsx";
 import { PageSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../services/api.js";
@@ -22,6 +23,7 @@ export default function CustomerAnalytics() {
   const [limit, setLimit] = useState("10");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [kpiModal, setKpiModal] = useState(null);
 
   const { data, isLoading, error } = useQuery({
     queryKey: ["customer-analytics", range, limit, from, to],
@@ -40,18 +42,125 @@ export default function CustomerAnalytics() {
     retry: false,
   });
 
+  const customersQuery = useQuery({
+    queryKey: ["customers", "analytics-popup"],
+    queryFn: () => api.customers.list({ limit: 100 }),
+    enabled: Boolean(kpiModal),
+  });
+
   if (isLoading) return <PageSkeleton />;
   if (error) return <div className="p-6 form-error">{error.message}</div>;
 
   const { kpis, topCustomers } = data;
   const allOrders = ordersQuery.data?.items || [];
+  const allCustomers = customersQuery.data?.items || [];
+
   const kpiCards = [
-    { label: "Total Customers", value: kpis.totalCustomers, icon: Users, tone: "indigo", to: "/customers" },
-    { label: "Active Customers", value: kpis.activeCustomers, icon: ShoppingBag, tone: "sky", to: "/customers" },
-    { label: "Repeat Customers", value: kpis.repeatCustomers, icon: Repeat, tone: "emerald", to: "/customers" },
-    { label: "Avg Order Value", value: formatInr(kpis.averageOrderValue), icon: IndianRupee, tone: "amber", to: "/customer-orders" },
-    { label: "Total Pending Value", value: formatInr(kpis.totalPendingValue), icon: Wallet, tone: "rose", to: "/customer-orders" },
+    { key: "total", label: "Total Customers", value: kpis.totalCustomers, icon: Users, tone: "indigo" },
+    { key: "active", label: "Active Customers", value: kpis.activeCustomers, icon: ShoppingBag, tone: "sky" },
+    { key: "repeat", label: "Repeat Customers", value: kpis.repeatCustomers, icon: Repeat, tone: "emerald" },
+    { key: "avg", label: "Avg Order Value", value: formatInr(kpis.averageOrderValue), icon: IndianRupee, tone: "amber" },
+    { key: "pending", label: "Total Pending Value", value: formatInr(kpis.totalPendingValue), icon: Wallet, tone: "rose" },
   ];
+
+  const renderModalContent = () => {
+    if (kpiModal === "total") {
+      return (
+        <div className="max-h-[55vh] divide-y divide-slate-200/70 overflow-y-auto dark:divide-slate-800">
+          {allCustomers.map((c) => (
+            <Link
+              key={c.id}
+              to={`/customers/${c.id}`}
+              className="flex items-center justify-between py-2.5 text-sm hover:text-indigo-600"
+            >
+              <div>
+                <p className="font-bold">{c.name}</p>
+                <p className="text-xs text-slate-500">{c.phone || c.email || "No contact"}</p>
+              </div>
+              <span className="text-xs font-bold text-slate-500">{c.totalOrders ?? 0} orders</span>
+            </Link>
+          ))}
+          {allCustomers.length === 0 ? <p className="py-6 text-center text-xs text-slate-400">No customers found.</p> : null}
+        </div>
+      );
+    }
+
+    if (kpiModal === "active" || kpiModal === "repeat") {
+      const minOrders = kpiModal === "repeat" ? 2 : 1;
+      const filtered = allCustomers.filter((c) => (c.totalOrders ?? 0) >= minOrders);
+      return (
+        <div className="max-h-[55vh] divide-y divide-slate-200/70 overflow-y-auto dark:divide-slate-800">
+          {filtered.map((c) => (
+            <Link
+              key={c.id}
+              to={`/customers/${c.id}`}
+              className="flex items-center justify-between py-2.5 text-sm hover:text-indigo-600"
+            >
+              <div>
+                <p className="font-bold">{c.name}</p>
+                <p className="text-xs text-slate-500">{c.phone || "—"}</p>
+              </div>
+              <div className="text-right text-xs">
+                <p className="font-extrabold text-indigo-600">{c.totalOrders} orders</p>
+                <p className="text-slate-500">{formatInr(c.totalValue)}</p>
+              </div>
+            </Link>
+          ))}
+          {filtered.length === 0 ? (
+            <p className="py-6 text-center text-xs text-slate-400">No customers in this category.</p>
+          ) : null}
+        </div>
+      );
+    }
+
+    if (kpiModal === "avg") {
+      const nonCancelled = allOrders.filter((o) => o.status !== "cancelled");
+      return (
+        <div className="max-h-[55vh] divide-y divide-slate-200/70 overflow-y-auto dark:divide-slate-800">
+          {nonCancelled.map((o) => (
+            <div key={o.id} className="flex items-center justify-between py-2.5 text-sm">
+              <div>
+                <p className="font-mono text-xs font-bold text-indigo-600">{o.orderNo}</p>
+                <p className="text-xs text-slate-600 dark:text-slate-300">{o.customer?.name || "—"}</p>
+              </div>
+              <span className="font-extrabold">{formatInr(o.totalAmount)}</span>
+            </div>
+          ))}
+          {nonCancelled.length === 0 ? <p className="py-6 text-center text-xs text-slate-400">No orders yet.</p> : null}
+        </div>
+      );
+    }
+
+    if (kpiModal === "pending") {
+      const pendingOrders = allOrders.filter((o) => o.status === "pending" || o.status === "partial");
+      return (
+        <div className="max-h-[55vh] divide-y divide-slate-200/70 overflow-y-auto dark:divide-slate-800">
+          {pendingOrders.map((o) => {
+            const pendVal = Math.max(0, (o.totalAmount || 0) - (o.deliveredAmount || 0));
+            return (
+              <Link
+                key={o.id}
+                to="/customer-orders"
+                className="flex items-center justify-between py-2.5 text-sm hover:text-indigo-600"
+              >
+                <div>
+                  <p className="font-mono text-xs font-bold text-indigo-600">{o.orderNo}</p>
+                  <p className="text-xs text-slate-600 dark:text-slate-300">{o.customer?.name || "—"}</p>
+                </div>
+                <div className="text-right text-xs">
+                  <p className="font-extrabold text-rose-600">{formatInr(pendVal)} pending</p>
+                  <p className="text-slate-400">of {formatInr(o.totalAmount)}</p>
+                </div>
+              </Link>
+            );
+          })}
+          {pendingOrders.length === 0 ? <p className="py-6 text-center text-xs text-slate-400">No pending value!</p> : null}
+        </div>
+      );
+    }
+
+    return null;
+  };
 
   return (
     <div className="mx-auto max-w-7xl space-y-6 p-4 sm:p-8">
@@ -85,7 +194,12 @@ export default function CustomerAnalytics() {
 
       <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
         {kpiCards.map((c) => (
-          <Link key={c.label} to={c.to} className="group block">
+          <button
+            key={c.key}
+            type="button"
+            onClick={() => setKpiModal(c.key)}
+            className="group block text-left"
+          >
             <Panel className="p-4 transition hover:-translate-y-0.5">
               <div className="flex items-center justify-between">
                 <BubbleIcon icon={c.icon} tone={c.tone} size="sm" />
@@ -94,7 +208,7 @@ export default function CustomerAnalytics() {
               <p className="mt-3 text-xs font-semibold uppercase tracking-wider text-slate-500">{c.label}</p>
               <p className="mt-1 text-2xl font-extrabold text-slate-900 dark:text-white">{c.value}</p>
             </Panel>
-          </Link>
+          </button>
         ))}
       </section>
 
@@ -164,8 +278,8 @@ export default function CustomerAnalytics() {
                   </td>
                   <td className="px-4 py-3 text-right font-extrabold">{c.ordersCount}</td>
                   <td className="px-4 py-3 text-right font-bold">{formatInr(c.totalValue)}</td>
-                  <td className="px-4 py-3 text-right text-emerald-600 font-semibold">{formatInr(c.deliveredValue)}</td>
-                  <td className="px-4 py-3 text-right text-amber-600 font-semibold">{formatInr(c.pendingValue)}</td>
+                  <td className="px-4 py-3 text-right font-semibold text-emerald-600">{formatInr(c.deliveredValue)}</td>
+                  <td className="px-4 py-3 text-right font-semibold text-amber-600">{formatInr(c.pendingValue)}</td>
                   <td className="px-4 py-3 text-xs text-slate-500">
                     {c.lastOrderDate ? new Date(c.lastOrderDate).toLocaleDateString("en-IN") : "—"}
                   </td>
@@ -248,6 +362,16 @@ export default function CustomerAnalytics() {
           </table>
         </div>
       </Panel>
+
+      {kpiModal ? (
+        <Modal
+          title={kpiCards.find((c) => c.key === kpiModal)?.label || "Details"}
+          onClose={() => setKpiModal(null)}
+          size="max-w-md"
+        >
+          {renderModalContent()}
+        </Modal>
+      ) : null}
     </div>
   );
 }

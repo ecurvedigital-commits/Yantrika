@@ -196,13 +196,22 @@ export default function CustomerOrders() {
                     <td className="px-4 py-3 text-xs">
                       <div className="space-y-0.5">
                         {ord.items.map((it) => (
-                          <div key={it.id}>
-                            <span className="font-semibold">{it.name}:</span>{" "}
+                          <div key={it.id} className="flex flex-wrap items-center gap-1">
+                            <span className="font-semibold">{it.name}:</span>
                             <span>
                               {it.deliveredQty}/{it.orderedQty} {cleanUnit(it.unit)}
-                            </span>{" "}
+                            </span>
                             {it.pendingQty > 0 ? (
                               <span className="font-bold text-amber-600">({it.pendingQty} pending)</span>
+                            ) : null}
+                            {it.pendingQty > 0 && it.prodStatus === "Dispatched" ? (
+                              <span className="rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold text-violet-700">
+                                Dispatched
+                              </span>
+                            ) : it.pendingQty > 0 && it.prodStatus ? (
+                              <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+                                In Prod
+                              </span>
                             ) : null}
                           </div>
                         ))}

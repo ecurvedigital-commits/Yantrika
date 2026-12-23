@@ -96,7 +96,7 @@ export async function listCustomerOrders(query) {
   }
 
   const paging = pageParams(query);
-  const [items, total, dispatchedProdOrders] = await Promise.all([
+  const [items, total, allProdOrders] = await Promise.all([
     CustomerOrder.find(filter)
       .sort(sortSpec(query.sort, ["createdAt", "orderNo", "status", "totalAmount"]))
       .skip(paging.skip)
@@ -105,25 +105,58 @@ export async function listCustomerOrders(query) {
       .populate({ path: "createdBy", select: "name" })
       .lean(),
     CustomerOrder.countDocuments(filter),
-    Order.find({ status: "Dispatched" }, { orderNumber: 1, customer: 1, dispatchedAt: 1 }).lean(),
+    Order.find({}, { orderNumber: 1, yantraId: 1, status: 1, customer: 1, dispatchedAt: 1 }).lean(),
   ]);
 
-  const dispatchedByProdNo = new Set(dispatchedProdOrders.map((o) => o.orderNumber));
-  const dispatchedByCustOrderNo = new Map();
-  for (const po of dispatchedProdOrders) {
+  const prodByNumber = new Map(allProdOrders.map((o) => [o.orderNumber, o]));
+  const prodByCustOrderNo = new Map();
+  for (const po of allProdOrders) {
     const m = po.customer?.match(/\b(ORD-\d{6})\b/);
-    if (m) dispatchedByCustOrderNo.set(m[1], po.dispatchedAt || new Date());
+    if (m) {
+      if (!prodByCustOrderNo.has(m[1])) prodByCustOrderNo.set(m[1], []);
+      prodByCustOrderNo.get(m[1]).push(po);
+    }
   }
 
   const enriched = items.map((co) => {
     const shaped = shapeCustomerOrder(co);
-    if (!shaped.productionDispatchedAt) {
-      const fromProdNo = (shaped.productionOrderNos || []).some((n) => dispatchedByProdNo.has(n));
-      const fromCustNo = dispatchedByCustOrderNo.get(shaped.orderNo);
-      if (fromProdNo || fromCustNo) {
-        shaped.productionDispatchedAt = fromCustNo || new Date();
+    const linked = [
+      ...(shaped.productionOrderNos || []).map((n) => prodByNumber.get(n)).filter(Boolean),
+      ...(prodByCustOrderNo.get(shaped.orderNo) || []),
+    ];
+
+    const dispatchedYantras = new Set();
+    const activeProdYantras = new Set();
+    let latestDispatchedAt = shaped.productionDispatchedAt || null;
+
+    for (const po of linked) {
+      const yid = String(po.yantraId);
+      if (po.status === "Dispatched") {
+        dispatchedYantras.add(yid);
+        if (!latestDispatchedAt) latestDispatchedAt = po.dispatchedAt || new Date();
+      } else if (po.status !== "Cancelled") {
+        activeProdYantras.add(yid);
       }
     }
+
+    if (latestDispatchedAt && !shaped.productionDispatchedAt) {
+      shaped.productionDispatchedAt = latestDispatchedAt;
+    }
+
+    shaped.items = shaped.items.map((it) => {
+      const yid = it.yantra ? String(it.yantra) : null;
+      let prodStatus = null;
+      let readyToDeliver = true;
+      if (yid && dispatchedYantras.has(yid)) {
+        prodStatus = "Dispatched";
+        readyToDeliver = true;
+      } else if (yid && (activeProdYantras.has(yid) || (shaped.productionSentAt && !shaped.productionDispatchedAt))) {
+        prodStatus = "In Production";
+        readyToDeliver = false;
+      }
+      return { ...it, prodStatus, readyToDeliver };
+    });
+
     return shaped;
   });
 

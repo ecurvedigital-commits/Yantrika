@@ -11,7 +11,12 @@ export function DeliverOrderModal({ order, onClose, onDelivered }) {
   const queryClient = useQueryClient();
   const pendingItems = (order.items || []).filter((it) => (it.pendingQty ?? it.orderedQty - it.deliveredQty) > 0);
   const [quantities, setQuantities] = useState(() =>
-    Object.fromEntries(pendingItems.map((it) => [it.id, String(it.pendingQty ?? it.orderedQty - it.deliveredQty)])),
+    Object.fromEntries(
+      pendingItems.map((it) => [
+        it.id,
+        it.readyToDeliver === false ? "0" : String(it.pendingQty ?? it.orderedQty - it.deliveredQty),
+      ]),
+    ),
   );
   const [note, setNote] = useState("");
   const [idemKey] = useState(() => createIdempotencyKey("deliv"));
@@ -72,7 +77,18 @@ export function DeliverOrderModal({ order, onClose, onDelivered }) {
             return (
               <div key={it.id} className="flex flex-wrap items-center justify-between gap-3 p-3.5">
                 <div>
-                  <p className="font-bold text-slate-900 dark:text-white">{it.name}</p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-bold text-slate-900 dark:text-white">{it.name}</p>
+                    {it.prodStatus === "Dispatched" ? (
+                      <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-bold text-violet-700 dark:text-violet-300">
+                        Ready (Dispatched)
+                      </span>
+                    ) : it.prodStatus === "In Production" ? (
+                      <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
+                        In Production (not dispatched yet)
+                      </span>
+                    ) : null}
+                  </div>
                   <p className="text-xs text-slate-500">
                     Ordered: {it.orderedQty} {unit} · Delivered: {it.deliveredQty} {unit} ·{" "}
                     <span className="font-bold text-amber-600 dark:text-amber-400">Pending: {pend} {unit}</span>
