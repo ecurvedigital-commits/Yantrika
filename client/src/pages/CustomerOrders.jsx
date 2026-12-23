@@ -82,24 +82,11 @@ export default function CustomerOrders() {
   });
 
   const produceMutation = useMutation({
-    mutationFn: async (ord) => {
-      const pendingItems = (ord.items || []).filter((it) => (it.pendingQty ?? 0) > 0 && it.yantra);
-      if (pendingItems.length === 0) {
-        throw new Error("No pending product items in this order to produce.");
-      }
-      const created = [];
-      for (const it of pendingItems) {
-        const res = await api.orders.create({
-          yantraId: it.yantra,
-          quantity: Math.ceil(it.pendingQty),
-          customer: `${ord.customer?.name || "Customer"}${ord.customer?.phone ? ` (${ord.customer.phone})` : ""} · ${ord.orderNo}`,
-        });
-        created.push(res.order.orderNumber);
-      }
-      return created;
-    },
-    onSuccess: (nums) => {
+    mutationFn: (ord) => api.customerOrders.produce(ord.id),
+    onSuccess: (res) => {
+      const nums = res.productionOrderNos || [];
       toast.success(`Sent to Production (Open): ${nums.join(", ")}`);
+      invalidateAll();
       queryClient.invalidateQueries({ queryKey: ["orders"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
       navigate("/orders");
@@ -279,17 +266,33 @@ export default function CustomerOrders() {
                           </>
                         ) : null}
                         {canDeliver && (ord.items || []).some((it) => (it.pendingQty ?? 0) > 0 && it.yantra) ? (
-                          <SecondaryButton
-                            className="min-h-[34px] px-2.5 py-1 text-xs"
-                            disabled={produceMutation.isPending}
-                            onClick={() => produceMutation.mutate(ord)}
-                            title="Confirm and send pending quantity to Production Orders (Open)"
-                          >
-                            <Factory className="h-3.5 w-3.5" />
-                            + Produce
-                          </SecondaryButton>
+                          ord.productionSentAt ? (
+                            ord.productionDispatchedAt ? (
+                              <span className="rounded-xl bg-violet-500/15 px-2.5 py-1.5 text-[11px] font-bold text-violet-700 dark:text-violet-300">
+                                Ready (Dispatched)
+                              </span>
+                            ) : (
+                              <Link
+                                to="/orders"
+                                className="rounded-xl bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 hover:underline dark:bg-indigo-950/60 dark:text-indigo-300"
+                                title={`Sent to Production: ${(ord.productionOrderNos || []).join(", ")}`}
+                              >
+                                In Production
+                              </Link>
+                            )
+                          ) : (
+                            <SecondaryButton
+                              className="min-h-[34px] px-2.5 py-1 text-xs"
+                              disabled={produceMutation.isPending}
+                              onClick={() => produceMutation.mutate(ord)}
+                              title="Confirm and send pending quantity to Production Orders (Open)"
+                            >
+                              <Factory className="h-3.5 w-3.5" />
+                              + Produce
+                            </SecondaryButton>
+                          )
                         ) : null}
-                        {canDeliver ? (
+                        {canDeliver && (!ord.productionSentAt || ord.productionDispatchedAt) ? (
                           <PrimaryButton className="min-h-[34px] px-3 py-1 text-xs" onClick={() => setDeliverTarget(ord)}>
                             <Truck className="h-3.5 w-3.5" />
                             Deliver

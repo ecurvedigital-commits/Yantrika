@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { CheckCircle2, Kanban, List, Plus, Barcode, ShoppingCart, UserCheck, XCircle } from "lucide-react";
+import { CheckCircle2, Kanban, List, Plus, Barcode, ShoppingCart, Truck, UserCheck, XCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { BarcodeLabelModal } from "../components/BarcodeLabelModal.jsx";
 import { Modal } from "../components/Modal.jsx";
@@ -11,7 +11,7 @@ import { useAuth } from "../context/AuthContext.jsx";
 import { api } from "../services/api.js";
 import { cleanUnit, formatInr } from "../utils/sound.js";
 
-const COLUMNS = ["Open", "In Production", "Completed", "Cancelled"];
+const COLUMNS = ["Open", "In Production", "Completed", "Dispatched", "Cancelled"];
 
 const CUST_BADGE = {
   pending: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
@@ -50,6 +50,7 @@ export default function Orders() {
     queryClient.invalidateQueries({ queryKey: ["dashboard"] });
     queryClient.invalidateQueries({ queryKey: ["movements"] });
     queryClient.invalidateQueries({ queryKey: ["customer-orders"] });
+    queryClient.invalidateQueries({ queryKey: ["customer-detail"] });
   };
 
   const createMutation = useMutation({
@@ -138,7 +139,7 @@ export default function Orders() {
       />
 
       {view === "kanban" ? (
-        <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-4">
+        <div className="grid items-start gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
           {COLUMNS.map((col) => {
             const colOrders = orders.filter((o) => o.status === col);
             return (
@@ -185,13 +186,30 @@ export default function Orders() {
                         {order.quantity} units · {order.customer}
                       </p>
                       {order.status === "Completed" ? (
-                        <div className="mt-3">
-                          <Link to={`/pos?order=${encodeURIComponent(order.orderNumber)}`}>
+                        <div className="mt-3 space-y-1.5">
+                          {isStaff ? (
+                            <PrimaryButton
+                              className="min-h-[30px] w-full px-2.5 py-1 text-xs"
+                              disabled={statusMutation.isPending}
+                              onClick={() => statusMutation.mutate({ id: order.id, status: "Dispatched" })}
+                            >
+                              <Truck className="h-3.5 w-3.5" />
+                              Mark Dispatched
+                            </PrimaryButton>
+                          ) : null}
+                          <Link to={`/pos?order=${encodeURIComponent(order.orderNumber)}`} className="block">
                             <SecondaryButton className="min-h-[30px] w-full px-2.5 py-1 text-xs">
                               <ShoppingCart className="h-3.5 w-3.5" />
-                              Dispatch from Production
+                              POS Billing
                             </SecondaryButton>
                           </Link>
+                        </div>
+                      ) : order.status === "Dispatched" ? (
+                        <div className="mt-3">
+                          <span className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-violet-500/15 px-2.5 py-1.5 text-xs font-bold text-violet-700 dark:text-violet-300">
+                            <Truck className="h-3.5 w-3.5" />
+                            Dispatched (Ready to Deliver)
+                          </span>
                         </div>
                       ) : null}
                       {isStaff && (order.status === "Open" || order.status === "In Production") ? (
@@ -329,25 +347,6 @@ export default function Orders() {
                   ))}
                 </div>
               </div>
-              {isStaff && (co.status === "pending" || co.status === "partial") && co.items[0]?.yantra ? (
-                <SecondaryButton
-                  className="min-h-[32px] px-3 py-1 text-xs"
-                  onClick={() => {
-                    const firstPending = co.items.find((it) => it.pendingQty > 0 && it.yantra) || co.items[0];
-                    setYantraId(firstPending.yantra);
-                    setQuantity(String(firstPending.pendingQty || firstPending.orderedQty || 1));
-                    setSelectedCustomerId(co.customer?.id || "");
-                    setCustomer(
-                      co.customer
-                        ? `${co.customer.name}${co.customer.phone ? ` (${co.customer.phone})` : ""} · ${co.orderNo}`
-                        : co.orderNo,
-                    );
-                    setShowCreate(true);
-                  }}
-                >
-                  + Produce for order
-                </SecondaryButton>
-              ) : null}
             </div>
           ))}
           {customerOrders.length === 0 ? (

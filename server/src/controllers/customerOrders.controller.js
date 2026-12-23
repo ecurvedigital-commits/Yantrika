@@ -27,3 +27,7 @@ export async function deliver(req, res) {
 export async function remove(req, res) {
   res.json(await customerOrderService.deleteOrCancelCustomerOrder(req.validated.params.id, contextFrom(req)));
 }
+
+export async function produce(req, res) {
+  res.json(await customerOrderService.sendCustomerOrderToProduction(req.validated.params.id, contextFrom(req)));
+}

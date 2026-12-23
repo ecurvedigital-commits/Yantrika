@@ -1,14 +1,15 @@
 import mongoose from "mongoose";
 import { randomToken } from "../utils/tokens.js";
 
-export const ORDER_STATUSES = ["Open", "In Production", "Completed", "Cancelled"];
+export const ORDER_STATUSES = ["Open", "In Production", "Completed", "Dispatched", "Cancelled"];
 export const ACTIVE_STATUSES = ["Open", "In Production"];
 
-/** Allowed status transitions. Completed and Cancelled are final. */
+/** Allowed status transitions. Dispatched and Cancelled are final. */
 export const ORDER_TRANSITIONS = {
   Open: ["In Production", "Completed", "Cancelled"],
   "In Production": ["Completed", "Cancelled"],
-  Completed: [],
+  Completed: ["Dispatched"],
+  Dispatched: [],
   Cancelled: [],
 };
 
@@ -24,6 +25,7 @@ const orderSchema = new mongoose.Schema(
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     materialsIssuedAt: { type: Date, default: null },
     completedAt: { type: Date, default: null },
+    dispatchedAt: { type: Date, default: null },
     cancelledAt: { type: Date, default: null },
   },
   { timestamps: true },

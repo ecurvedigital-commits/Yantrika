@@ -28,6 +28,7 @@ const STATUS_COLORS = {
   Open: "#6366f1",
   "In Production": "#0ea5e9",
   Completed: "#10b981",
+  Dispatched: "#8b5cf6",
   Cancelled: "#94a3b8",
 };
 

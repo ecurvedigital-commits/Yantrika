@@ -2,6 +2,7 @@ import mongoose from "mongoose";
 import { Customer } from "../models/Customer.js";
 import { CustomerOrder } from "../models/CustomerOrder.js";
 import { Material } from "../models/Material.js";
+import { Order } from "../models/Order.js";
 import { Yantra } from "../models/Yantra.js";
 import { StockMovement } from "../models/StockMovement.js";
 import { nextCode } from "../models/Counter.js";
@@ -374,4 +375,60 @@ export async function deleteOrCancelCustomerOrder(id, ctx) {
   await audit(ctx, "customer_order.delete", "CustomerOrder", id, { orderNo: order.orderNo });
   invalidateDashboard();
   return { action: "deleted", message: "Order deleted permanently." };
+}
+
+export async function sendCustomerOrderToProduction(id, ctx) {
+  const result = await withTransaction(async (session) => {
+    const order = await CustomerOrder.findById(id).populate({ path: "customer", select: "name phone" }).session(session);
+    if (!order) throw ApiError.notFound("Order not found");
+    if (order.status === "cancelled" || order.status === "delivered") {
+      throw ApiError.conflict(`Cannot produce a ${order.status} order`);
+    }
+    if (order.productionSentAt) {
+      throw ApiError.conflict(`Order ${order.orderNo} was already sent to production (${order.productionOrderNos.join(", ")})`);
+    }
+
+    const pendingItems = order.items.filter((it) => Math.max(0, (it.orderedQty || 0) - (it.deliveredQty || 0)) > 0 && it.yantra);
+    if (pendingItems.length === 0) {
+      throw ApiError.badRequest("No pending product items to produce.");
+    }
+
+    const createdNumbers = [];
+    const custLabel = order.customer
+      ? `${order.customer.name}${order.customer.phone ? ` (${order.customer.phone})` : ""} · ${order.orderNo}`
+      : order.orderNo;
+
+    for (const it of pendingItems) {
+      const pendingQty = Math.ceil(Math.max(1, it.orderedQty - it.deliveredQty));
+      const orderNumber = await nextCode("ORD", session);
+      await Order.create(
+        [
+          {
+            orderNumber,
+            barcode: orderNumber,
+            yantraId: it.yantra,
+            quantity: pendingQty,
+            customer: custLabel,
+            status: "Open",
+            createdBy: ctx.user.id,
+          },
+        ],
+        { session },
+      );
+      createdNumbers.push(orderNumber);
+    }
+
+    order.productionSentAt = new Date();
+    order.productionOrderNos = createdNumbers;
+    await order.save({ session });
+    await audit(ctx, "customer_order.produce", "CustomerOrder", order._id, {
+      orderNo: order.orderNo,
+      productionOrderNos: createdNumbers,
+    }, session);
+
+    return { orderNumberList: createdNumbers };
+  });
+
+  invalidateDashboard();
+  return { order: await getCustomerOrder(id), productionOrderNos: result.orderNumberList };
 }

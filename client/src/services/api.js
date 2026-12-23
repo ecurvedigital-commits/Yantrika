@@ -211,6 +211,7 @@ export const api = {
     create: (body) => request("/customer-orders", { method: "POST", body }),
     update: (id, body) => request(`/customer-orders/${id}`, { method: "PATCH", body }),
     deliver: (id, body) => request(`/customer-orders/${id}/deliver`, { method: "POST", body }),
+    produce: (id) => request(`/customer-orders/${id}/produce`, { method: "POST" }),
     remove: (id) => request(`/customer-orders/${id}`, { method: "DELETE" }),
   },
 

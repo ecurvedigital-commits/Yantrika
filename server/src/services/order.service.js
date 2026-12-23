@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { CustomerOrder } from "../models/CustomerOrder.js";
 import { Order, ORDER_TRANSITIONS } from "../models/Order.js";
 import { Yantra } from "../models/Yantra.js";
 import { nextCode } from "../models/Counter.js";
@@ -154,6 +155,14 @@ export async function changeOrderStatus(id, nextStatus, ctx) {
           idempotencyKey: `prod-in:${order._id}`,
         },
         ctx,
+      );
+    }
+    if (nextStatus === "Dispatched") {
+      update.dispatchedAt = new Date();
+      await CustomerOrder.updateMany(
+        { productionOrderNos: order.orderNumber },
+        { $set: { productionDispatchedAt: update.dispatchedAt } },
+        { session },
       );
     }
     if (nextStatus === "Cancelled") update.cancelledAt = new Date();
