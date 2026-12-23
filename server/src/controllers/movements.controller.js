@@ -24,3 +24,11 @@ export async function exportCsv(req, res) {
   });
   await movementService.streamMovementsCsv(req.validated.query, res);
 }
+
+export async function removeOne(req, res) {
+  res.json(await movementService.deleteMovementHistory(req.validated.params.id, contextFrom(req)));
+}
+
+export async function removeBulk(req, res) {
+  res.json(await movementService.deleteMovementsHistoryBulk(req.validated.query, contextFrom(req)));
+}

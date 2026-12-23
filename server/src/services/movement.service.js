@@ -285,3 +285,22 @@ export async function streamMovementsCsv(query, res) {
   }
   res.end();
 }
+
+export async function deleteMovementHistory(id, ctx) {
+  const deleted = await StockMovement.findByIdAndDelete(id).lean();
+  if (!deleted) throw ApiError.notFound("Movement record not found");
+  await audit(ctx, "movement.history_delete", "StockMovement", id, { type: deleted.type });
+  invalidateDashboard();
+  return { deletedCount: 1, message: "Deleted stock movement record." };
+}
+
+export async function deleteMovementsHistoryBulk(query, ctx) {
+  const filter = query.all ? {} : buildFilter(query);
+  if (!query.all && Object.keys(filter).length === 0) {
+    throw ApiError.badRequest("Apply at least one filter or choose Delete All.");
+  }
+  const result = await StockMovement.deleteMany(filter);
+  await audit(ctx, "movement.history_bulk_delete", "StockMovement", null, { all: Boolean(query.all), deletedCount: result.deletedCount });
+  invalidateDashboard();
+  return { deletedCount: result.deletedCount, message: `Deleted ${result.deletedCount} movement record(s).` };
+}

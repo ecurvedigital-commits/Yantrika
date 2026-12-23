@@ -157,6 +157,8 @@ export const api = {
     create: (body) => request("/movements", { method: "POST", body }),
     adjust: (body) => request("/movements/adjust", { method: "POST", body }),
     exportUrl: (params) => `${BASE}/movements/export${qs(params)}`,
+    remove: (id) => request(`/movements/${id}`, { method: "DELETE" }),
+    removeBulk: (params) => request(`/movements${qs(params)}`, { method: "DELETE" }),
   },
 
   qr: {
@@ -182,6 +184,9 @@ export const api = {
     get: (id) => request(`/sales/${id}`),
     create: (body) => request("/sales", { method: "POST", body }),
     void: (id, reason) => request(`/sales/${id}/void`, { method: "POST", body: { reason } }),
+    exportUrl: (params) => `${BASE}/sales/export${qs(params)}`,
+    remove: (id) => request(`/sales/${id}`, { method: "DELETE" }),
+    removeBulk: (params) => request(`/sales${qs(params)}`, { method: "DELETE" }),
   },
 
   stocktake: (body) => request("/movements/adjust", { method: "POST", body }),

@@ -346,6 +346,35 @@ export const createSaleSchema = z
 export const saleQuerySchema = paginationQuerySchema
   .extend({
     status: z.enum(["COMPLETED", "VOIDED"]).optional(),
+    from: z.coerce.date().optional(),
+    to: z.coerce.date().optional(),
+  })
+  .strict();
+
+export const deleteSalesHistorySchema = z
+  .object({
+    status: z.enum(["COMPLETED", "VOIDED"]).optional(),
+    q: z.string().trim().max(100).optional(),
+    from: z.coerce.date().optional(),
+    to: z.coerce.date().optional(),
+    all: z
+      .enum(["true", "false"])
+      .optional()
+      .transform((v) => v === "true"),
+  })
+  .strict();
+
+export const deleteMovementsHistorySchema = z
+  .object({
+    materialId: objectId.optional(),
+    yantraId: objectId.optional(),
+    type: z.enum(MOVEMENT_TYPES).optional(),
+    from: z.coerce.date().optional(),
+    to: z.coerce.date().optional(),
+    all: z
+      .enum(["true", "false"])
+      .optional()
+      .transform((v) => v === "true"),
   })
   .strict();
 
