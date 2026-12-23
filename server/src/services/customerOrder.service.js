@@ -96,7 +96,7 @@ export async function listCustomerOrders(query) {
   }
 
   const paging = pageParams(query);
-  const [items, total] = await Promise.all([
+  const [items, total, dispatchedProdOrders] = await Promise.all([
     CustomerOrder.find(filter)
       .sort(sortSpec(query.sort, ["createdAt", "orderNo", "status", "totalAmount"]))
       .skip(paging.skip)
@@ -105,9 +105,29 @@ export async function listCustomerOrders(query) {
       .populate({ path: "createdBy", select: "name" })
       .lean(),
     CustomerOrder.countDocuments(filter),
+    Order.find({ status: "Dispatched" }, { orderNumber: 1, customer: 1, dispatchedAt: 1 }).lean(),
   ]);
 
-  return pageResult(items.map(shapeCustomerOrder), total, paging);
+  const dispatchedByProdNo = new Set(dispatchedProdOrders.map((o) => o.orderNumber));
+  const dispatchedByCustOrderNo = new Map();
+  for (const po of dispatchedProdOrders) {
+    const m = po.customer?.match(/\b(ORD-\d{6})\b/);
+    if (m) dispatchedByCustOrderNo.set(m[1], po.dispatchedAt || new Date());
+  }
+
+  const enriched = items.map((co) => {
+    const shaped = shapeCustomerOrder(co);
+    if (!shaped.productionDispatchedAt) {
+      const fromProdNo = (shaped.productionOrderNos || []).some((n) => dispatchedByProdNo.has(n));
+      const fromCustNo = dispatchedByCustOrderNo.get(shaped.orderNo);
+      if (fromProdNo || fromCustNo) {
+        shaped.productionDispatchedAt = fromCustNo || new Date();
+      }
+    }
+    return shaped;
+  });
+
+  return pageResult(enriched, total, paging);
 }
 
 export async function getCustomerOrder(id) {

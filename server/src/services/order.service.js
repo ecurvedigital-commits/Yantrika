@@ -159,8 +159,11 @@ export async function changeOrderStatus(id, nextStatus, ctx) {
     }
     if (nextStatus === "Dispatched") {
       update.dispatchedAt = new Date();
+      const custOrderMatch = order.customer?.match(/\b(ORD-\d{6})\b/);
+      const orFilter = [{ productionOrderNos: order.orderNumber }];
+      if (custOrderMatch) orFilter.push({ orderNo: custOrderMatch[1] });
       await CustomerOrder.updateMany(
-        { productionOrderNos: order.orderNumber },
+        { $or: orFilter },
         { $set: { productionDispatchedAt: update.dispatchedAt } },
         { session },
       );
