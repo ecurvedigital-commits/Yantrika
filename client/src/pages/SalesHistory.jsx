@@ -24,6 +24,10 @@ export default function SalesHistory() {
 
   // Delete confirmation modal state
   const [deleteModal, setDeleteModal] = useState(null);
+  // Return / Void modal state
+  const [returnTarget, setReturnTarget] = useState(null);
+  const [returnQuantities, setReturnQuantities] = useState({});
+  const [returnReason, setReturnReason] = useState("Customer return");
 
   const salesQuery = useQuery({
     queryKey: ["sales", salesFilters],
@@ -52,13 +56,27 @@ export default function SalesHistory() {
   };
 
   const voidMutation = useMutation({
-    mutationFn: ({ id, reason }) => api.sales.void(id, reason),
+    mutationFn: ({ id, payload }) => api.sales.void(id, payload),
     onSuccess: (res) => {
-      toast.success(`Voided ${res.sale.invoiceNumber} and restored stock`);
+      const st = res.sale.status === "PARTIAL_RETURN" ? "Partially returned" : "Voided";
+      toast.success(`${st} ${res.sale.invoiceNumber} and restored stock`);
+      setReturnTarget(null);
       invalidateHistory();
     },
     onError: (err) => toast.error(err.message),
   });
+
+  const openReturnModal = (sale) => {
+    const initial = {};
+    for (const l of sale.lines || []) {
+      const key = `${l.itemType}:${l.itemId}`;
+      const remaining = Math.max(0, Number(l.qty) - Number(l.returnedQty || 0));
+      initial[key] = (sale.lines || []).length === 1 ? String(remaining) : "0";
+    }
+    setReturnQuantities(initial);
+    setReturnReason("Customer return");
+    setReturnTarget(sale);
+  };
 
   const deleteMutation = useMutation({
     mutationFn: async (target) => {
@@ -186,6 +204,7 @@ export default function SalesHistory() {
             >
               <option value="">All statuses</option>
               <option value="COMPLETED">Completed</option>
+              <option value="PARTIAL_RETURN">Partial Return</option>
               <option value="VOIDED">Voided</option>
             </select>
             <input
@@ -248,21 +267,20 @@ export default function SalesHistory() {
                             className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                               s.status === "COMPLETED"
                                 ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                                : "bg-rose-500/15 text-rose-600"
+                                : s.status === "PARTIAL_RETURN"
+                                  ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                                  : "bg-rose-500/15 text-rose-600"
                             }`}
                           >
-                            {s.status}
+                            {s.status === "PARTIAL_RETURN" ? "PARTIAL RETURN" : s.status}
                           </span>
                         </td>
                         <td className="px-4 py-3 text-right">
                           <div className="flex items-center justify-end gap-1.5">
-                            {isStaff && s.status === "COMPLETED" ? (
+                            {isStaff && s.status !== "VOIDED" ? (
                               <SecondaryButton
                                 className="min-h-[32px] px-3 py-1 text-xs"
-                                onClick={() => {
-                                  const reason = window.prompt("Return / void reason:", "Customer return");
-                                  if (reason) voidMutation.mutate({ id: s.id, reason });
-                                }}
+                                onClick={() => openReturnModal(s)}
                               >
                                 <RotateCcw className="h-3.5 w-3.5" />
                                 Return / Void
@@ -467,6 +485,141 @@ export default function SalesHistory() {
           </Panel>
         </>
       )}
+
+      {returnTarget ? (
+        <Modal
+          title={`Return / Void · ${returnTarget.invoiceNumber}`}
+          size="max-w-lg"
+          onClose={() => setReturnTarget(null)}
+        >
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              const items = (returnTarget.lines || [])
+                .map((l) => {
+                  const key = `${l.itemType}:${l.itemId}`;
+                  const qty = Number(returnQuantities[key] || 0);
+                  return qty > 0 ? { itemType: l.itemType, itemId: l.itemId, qty } : null;
+                })
+                .filter(Boolean);
+              if (items.length === 0) {
+                toast.error("Enter return quantity for at least one item");
+                return;
+              }
+              voidMutation.mutate({
+                id: returnTarget.id,
+                payload: { reason: returnReason.trim() || "Customer return", items },
+              });
+            }}
+          >
+            <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
+              <span>Select items &amp; quantities to return (restores stock automatically).</span>
+              <div className="flex shrink-0 gap-2">
+                <button
+                  type="button"
+                  className="font-bold text-indigo-600 hover:underline"
+                  onClick={() => {
+                    const all = {};
+                    for (const l of returnTarget.lines || []) {
+                      const key = `${l.itemType}:${l.itemId}`;
+                      all[key] = String(Math.max(0, Number(l.qty) - Number(l.returnedQty || 0)));
+                    }
+                    setReturnQuantities(all);
+                  }}
+                >
+                  Return all
+                </button>
+                <button
+                  type="button"
+                  className="font-semibold text-slate-500 hover:underline"
+                  onClick={() => setReturnQuantities({})}
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            <div className="max-h-72 space-y-2.5 overflow-y-auto pr-1">
+              {(returnTarget.lines || []).map((l) => {
+                const key = `${l.itemType}:${l.itemId}`;
+                const returnedSoFar = Number(l.returnedQty || 0);
+                const remaining = Math.max(0, Number(l.qty) - returnedSoFar);
+                const currentVal = returnQuantities[key] ?? "0";
+                const unitLabel = cleanUnit(l.unit);
+                return (
+                  <div
+                    key={key}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-900/60"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-slate-900 dark:text-white">{l.name}</p>
+                      <p className="text-xs text-slate-500">
+                        Sold: {l.qty} {unitLabel}
+                        {returnedSoFar > 0 ? ` · Returned: ${returnedSoFar} ${unitLabel}` : ""}
+                        {" · "}
+                        <span className="font-semibold text-amber-600">
+                          Returnable: {remaining} {unitLabel}
+                        </span>
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <input
+                        type="number"
+                        min="0"
+                        max={remaining}
+                        step="any"
+                        disabled={remaining <= 0}
+                        className="form-field w-24 text-right font-bold"
+                        value={currentVal}
+                        onChange={(e) =>
+                          setReturnQuantities((prev) => ({ ...prev, [key]: e.target.value }))
+                        }
+                        aria-label={`Return quantity for ${l.name}`}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            <label className="block">
+              <span className="form-label">Return / void reason</span>
+              <input
+                className="form-field"
+                value={returnReason}
+                onChange={(e) => setReturnReason(e.target.value)}
+                placeholder="Customer return / damaged / exchange"
+                required
+              />
+            </label>
+
+            <div className="flex items-center justify-between rounded-xl bg-indigo-50/70 px-3.5 py-2.5 text-xs dark:bg-indigo-950/40">
+              <span className="font-semibold text-slate-600 dark:text-slate-300">Estimated refund value</span>
+              <span className="text-sm font-extrabold text-indigo-700 dark:text-indigo-300">
+                {formatInr(
+                  (returnTarget.lines || []).reduce((sum, l) => {
+                    const key = `${l.itemType}:${l.itemId}`;
+                    const q = Math.max(0, Number(returnQuantities[key] || 0));
+                    return sum + (l.qty > 0 ? (l.lineTotal / l.qty) * q : 0);
+                  }, 0),
+                )}
+              </span>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <SecondaryButton onClick={() => setReturnTarget(null)}>Cancel</SecondaryButton>
+              <PrimaryButton
+                type="submit"
+                className="from-rose-600 to-rose-500"
+                disabled={voidMutation.isPending}
+              >
+                {voidMutation.isPending ? "Processing..." : "Confirm Return / Void"}
+              </PrimaryButton>
+            </div>
+          </form>
+        </Modal>
+      ) : null}
 
       {deleteModal ? (
         <Modal title={deleteModal.title} onClose={() => setDeleteModal(null)}>

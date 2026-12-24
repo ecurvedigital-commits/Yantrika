@@ -15,7 +15,7 @@ export async function create(req, res) {
 }
 
 export async function voidOne(req, res) {
-  const sale = await saleService.voidSale(req.validated.params.id, req.validated.body.reason, contextFrom(req));
+  const sale = await saleService.voidSale(req.validated.params.id, req.validated.body, contextFrom(req));
   res.json({ sale });
 }
 

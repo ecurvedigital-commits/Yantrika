@@ -397,10 +397,13 @@ export default function Yantras() {
             </div>
 
             <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="form-label mb-0">Bill of materials (per 1 yantra)</span>
+              <div className="flex items-center justify-between gap-2">
+                <div>
+                  <span className="form-label mb-0">Bill of materials (optional)</span>
+                  <p className="text-[11px] text-slate-500">Leave empty for ready-made / bought-out items not manufactured in-house.</p>
+                </div>
                 <SecondaryButton
-                  className="min-h-[32px] px-3 py-1 text-xs"
+                  className="min-h-[32px] shrink-0 px-3 py-1 text-xs"
                   onClick={() =>
                     setForm({
                       ...form,
@@ -411,6 +414,11 @@ export default function Yantras() {
                   + Add row
                 </SecondaryButton>
               </div>
+              {form.materials.length === 0 ? (
+                <div className="rounded-xl border border-dashed border-slate-200 px-3.5 py-2.5 text-xs text-slate-500 dark:border-slate-700">
+                  No raw materials attached (direct bought-out / ready-made item). Click &ldquo;+ Add row&rdquo; if manufactured from raw materials.
+                </div>
+              ) : null}
               {form.materials.map((row, idx) => (
                 <div key={idx} className="grid grid-cols-[1fr_7rem_auto] items-center gap-2">
                   <select
@@ -444,11 +452,10 @@ export default function Yantras() {
                   <button
                     type="button"
                     aria-label="Remove BOM row"
-                    disabled={form.materials.length <= 1}
                     onClick={() =>
                       setForm({ ...form, materials: form.materials.filter((_, i) => i !== idx) })
                     }
-                    className="rounded-xl p-2.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-40"
+                    className="rounded-xl p-2.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
                   >
                     <Trash2 className="h-4 w-4" />
                   </button>

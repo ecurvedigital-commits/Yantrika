@@ -26,10 +26,11 @@ const yantraSchema = new mongoose.Schema(
     image: { type: mongoose.Schema.Types.ObjectId, default: null },
     materials: {
       type: [componentSchema],
+      default: [],
       validate: {
         validator: (items) =>
-          items.length > 0 && new Set(items.map((item) => String(item.materialId))).size === items.length,
-        message: "A yantra needs at least one material and no duplicates",
+          new Set(items.map((item) => String(item.materialId))).size === items.length,
+        message: "Duplicate materials are not allowed in the BOM",
       },
     },
     qrToken: { type: String, required: true, unique: true, select: false, default: () => randomToken() },

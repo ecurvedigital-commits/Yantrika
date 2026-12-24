@@ -164,24 +164,32 @@ export default function Users() {
                       <KeyRound className="h-3.5 w-3.5" />
                       Reset PW
                     </SecondaryButton>
-                    <SecondaryButton
-                      className="min-h-[34px] px-3 py-1 text-xs"
-                      onClick={() => updateMutation.mutate({ id: u.id, body: { isActive: !u.isActive } })}
-                    >
-                      {u.isActive ? <UserX className="h-3.5 w-3.5" /> : <UserCheck className="h-3.5 w-3.5" />}
-                      {u.isActive ? "Disable" : "Enable"}
-                    </SecondaryButton>
-                    {u.id !== currentUser?.id ? (
-                      <button
-                        type="button"
-                        onClick={() => setDeleteTarget(u)}
-                        aria-label={`Delete ${u.userId}`}
-                        title="Delete user"
-                        className="rounded-xl border border-rose-200 p-2 text-rose-600 hover:bg-rose-50 dark:border-rose-900/50 dark:hover:bg-rose-950/40"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    ) : null}
+                    {u.role !== "admin" ? (
+                      <>
+                        <SecondaryButton
+                          className="min-h-[34px] px-3 py-1 text-xs"
+                          onClick={() => updateMutation.mutate({ id: u.id, body: { isActive: !u.isActive } })}
+                        >
+                          {u.isActive ? <UserX className="h-3.5 w-3.5" /> : <UserCheck className="h-3.5 w-3.5" />}
+                          {u.isActive ? "Disable" : "Enable"}
+                        </SecondaryButton>
+                        {u.id !== currentUser?.id ? (
+                          <button
+                            type="button"
+                            onClick={() => setDeleteTarget(u)}
+                            aria-label={`Delete ${u.userId}`}
+                            title="Delete user"
+                            className="rounded-xl border border-rose-200 p-2 text-rose-600 hover:bg-rose-50 dark:border-rose-900/50 dark:hover:bg-rose-950/40"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        ) : null}
+                      </>
+                    ) : (
+                      <span className="inline-flex items-center rounded-xl border border-slate-200/80 bg-slate-50 px-2.5 py-1 text-xs font-semibold text-slate-500 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-400">
+                        Protected
+                      </span>
+                    )}
                   </div>
                 </td>
               </tr>

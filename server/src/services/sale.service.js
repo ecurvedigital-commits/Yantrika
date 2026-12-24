@@ -103,13 +103,48 @@ export async function createSale(data, ctx) {
   return { sale: toId(result.sale), replayed: result.replayed };
 }
 
-export async function voidSale(id, reason = "Customer return", ctx) {
+export async function voidSale(id, payload = {}, ctx) {
+  const reason = typeof payload === "string" ? payload : payload?.reason || "Customer return";
+  const requestedItems = typeof payload === "object" && Array.isArray(payload?.items) ? payload.items : null;
+
   const sale = await withTransaction(async (session) => {
     const existing = await Sale.findById(id).session(session).lean();
     if (!existing) throw ApiError.notFound("Invoice not found");
-    if (existing.status === "VOIDED") throw ApiError.conflict("This invoice is already voided");
+    if (existing.status === "VOIDED") throw ApiError.conflict("This invoice is already fully voided");
 
-    for (const line of existing.lines) {
+    const updatedLines = existing.lines.map((l) => ({ ...l, returnedQty: l.returnedQty ?? 0 }));
+    const returnMap = new Map();
+
+    if (requestedItems && requestedItems.length > 0) {
+      for (const reqItem of requestedItems) {
+        const key = `${reqItem.itemType}:${String(reqItem.itemId)}`;
+        returnMap.set(key, roundQty((returnMap.get(key) ?? 0) + Number(reqItem.qty)));
+      }
+    } else {
+      for (const line of updatedLines) {
+        const remaining = roundQty(line.qty - line.returnedQty);
+        if (remaining > 0) {
+          returnMap.set(`${line.itemType}:${String(line.itemId)}`, remaining);
+        }
+      }
+    }
+
+    if (returnMap.size === 0) {
+      throw ApiError.badRequest("Select at least one item quantity to return");
+    }
+
+    let returnedNowTotal = 0;
+    const returnedSummary = [];
+    const seqStamp = Date.now();
+
+    for (const [key, qtyToReturn] of returnMap.entries()) {
+      const line = updatedLines.find((l) => `${l.itemType}:${String(l.itemId)}` === key);
+      if (!line) throw ApiError.badRequest("Returned item not found in this invoice");
+      const remaining = roundQty(line.qty - line.returnedQty);
+      if (qtyToReturn <= 0 || qtyToReturn > remaining) {
+        throw ApiError.badRequest(`Invalid return quantity for ${line.name}. Remaining: ${remaining} ${line.unit}`);
+      }
+
       await applyMovementInSession(
         session,
         {
@@ -117,24 +152,49 @@ export async function voidSale(id, reason = "Customer return", ctx) {
           materialId: line.itemType === "Material" ? line.itemId : null,
           yantraId: line.itemType === "Yantra" ? line.itemId : null,
           type: "RETURN",
-          quantity: line.qty,
+          quantity: qtyToReturn,
           refType: "Sale",
           refId: existing._id,
-          note: `Void ${existing.invoiceNumber}: ${reason}`,
-          idempotencyKey: `void:${existing._id}:${line.itemType}:${line.itemId}`,
+          note: `Return ${existing.invoiceNumber} (${line.name} x ${qtyToReturn}): ${reason}`,
+          idempotencyKey: `return:${existing._id}:${line.itemType}:${line.itemId}:${line.returnedQty}:${seqStamp}`,
         },
         ctx,
       );
+
+      line.returnedQty = roundQty(line.returnedQty + qtyToReturn);
+      const lineRefund = money((line.lineTotal / line.qty) * qtyToReturn);
+      returnedNowTotal = money(returnedNowTotal + lineRefund);
+      returnedSummary.push({ name: line.name, qty: qtyToReturn, amount: lineRefund });
     }
 
+    const allReturned = updatedLines.every((l) => roundQty(l.qty - l.returnedQty) <= 0);
+    const nextStatus = allReturned ? "VOIDED" : "PARTIAL_RETURN";
+    const nextReturnedTotal = money((existing.returnedTotal ?? 0) + returnedNowTotal);
+
     const updated = await Sale.findOneAndUpdate(
-      { _id: id, status: "COMPLETED" },
-      { $set: { status: "VOIDED", voidedBy: ctx.user.id, voidedAt: new Date(), voidReason: reason } },
+      { _id: id, status: { $in: ["COMPLETED", "PARTIAL_RETURN"] } },
+      {
+        $set: {
+          lines: updatedLines,
+          status: nextStatus,
+          returnedTotal: nextReturnedTotal,
+          voidedBy: ctx.user.id,
+          voidedAt: new Date(),
+          voidReason: reason,
+        },
+      },
       { new: true, session },
     ).lean();
     if (!updated) throw ApiError.conflict("Sale was modified concurrently");
 
-    await audit(ctx, "sale.void", "Sale", id, { invoiceNumber: existing.invoiceNumber, reason }, session);
+    await audit(
+      ctx,
+      allReturned ? "sale.void" : "sale.partial_return",
+      "Sale",
+      id,
+      { invoiceNumber: existing.invoiceNumber, reason, returnedSummary, returnedNowTotal },
+      session,
+    );
     return updated;
   });
 

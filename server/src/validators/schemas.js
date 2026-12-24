@@ -153,8 +153,9 @@ export const createYantraSchema = z
     stock: nonNegative.optional().default(0),
     materials: z
       .array(bomItemSchema)
-      .min(1, "Add at least one material to the BOM")
       .max(100)
+      .optional()
+      .default([])
       .refine((items) => new Set(items.map((i) => i.materialId)).size === items.length, {
         message: "Duplicate materials are not allowed in the BOM",
       }),
@@ -173,7 +174,6 @@ export const updateYantraSchema = z
     taxPercent: z.coerce.number().finite().min(0).max(100).optional(),
     materials: z
       .array(bomItemSchema)
-      .min(1)
       .max(100)
       .refine((items) => new Set(items.map((i) => i.materialId)).size === items.length, {
         message: "Duplicate materials are not allowed in the BOM",
@@ -345,7 +345,7 @@ export const createSaleSchema = z
 
 export const saleQuerySchema = paginationQuerySchema
   .extend({
-    status: z.enum(["COMPLETED", "VOIDED"]).optional(),
+    status: z.enum(["COMPLETED", "PARTIAL_RETURN", "VOIDED"]).optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),
   })
@@ -353,7 +353,7 @@ export const saleQuerySchema = paginationQuerySchema
 
 export const deleteSalesHistorySchema = z
   .object({
-    status: z.enum(["COMPLETED", "VOIDED"]).optional(),
+    status: z.enum(["COMPLETED", "PARTIAL_RETURN", "VOIDED"]).optional(),
     q: z.string().trim().max(100).optional(),
     from: z.coerce.date().optional(),
     to: z.coerce.date().optional(),
@@ -381,6 +381,19 @@ export const deleteMovementsHistorySchema = z
 export const voidSaleSchema = z
   .object({
     reason: trimmed(1, 300).optional().default("Customer return"),
+    items: z
+      .array(
+        z
+          .object({
+            itemType: z.enum(["Material", "Yantra"]),
+            itemId: objectId,
+            qty: positiveQty,
+          })
+          .strict(),
+      )
+      .min(1)
+      .max(100)
+      .optional(),
   })
   .strict();
 

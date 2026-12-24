@@ -66,6 +66,10 @@ export async function updateUser(id, data, ctx) {
   const existing = await User.findById(id, { role: 1, permissions: 1, userId: 1 }).lean();
   if (!existing) throw ApiError.notFound("User not found");
 
+  if (existing.role === "admin" && data.isActive === false) {
+    throw ApiError.badRequest("Admin accounts cannot be disabled");
+  }
+
   const update = { ...data };
   if (data.role && !data.permissions) {
     update.permissions = DEFAULT_PERMISSIONS[data.role] ?? [];
@@ -93,11 +97,8 @@ export async function deleteUser(id, ctx) {
   const target = await User.findById(id, { role: 1, userId: 1, isActive: 1 }).lean();
   if (!target) throw ApiError.notFound("User not found");
 
-  if (target.role === "admin" && target.isActive) {
-    const otherAdmins = await User.countDocuments({ role: "admin", isActive: true, deletedAt: null, _id: { $ne: id } });
-    if (otherAdmins === 0) {
-      throw ApiError.badRequest("Cannot delete the last remaining active admin");
-    }
+  if (target.role === "admin") {
+    throw ApiError.badRequest("Admin accounts cannot be deleted");
   }
 
   await revokeSessions(id);

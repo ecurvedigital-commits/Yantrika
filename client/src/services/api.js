@@ -183,7 +183,11 @@ export const api = {
     list: (params) => request(`/sales${qs(params)}`),
     get: (id) => request(`/sales/${id}`),
     create: (body) => request("/sales", { method: "POST", body }),
-    void: (id, reason) => request(`/sales/${id}/void`, { method: "POST", body: { reason } }),
+    void: (id, payload) =>
+      request(`/sales/${id}/void`, {
+        method: "POST",
+        body: typeof payload === "string" ? { reason: payload } : payload,
+      }),
     exportUrl: (params) => `${BASE}/sales/export${qs(params)}`,
     remove: (id) => request(`/sales/${id}`, { method: "DELETE" }),
     removeBulk: (params) => request(`/sales${qs(params)}`, { method: "DELETE" }),
