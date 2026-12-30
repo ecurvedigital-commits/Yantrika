@@ -24,8 +24,16 @@ export async function remove(req, res) {
   res.status(204).end();
 }
 
+export async function clearHistory(req, res) {
+  res.json(await orderService.clearOrderHistory({ status: req.validated.query.status }, contextFrom(req)));
+}
+
+export async function clearHistoryOne(req, res) {
+  res.json(await orderService.clearOrderHistory({ id: req.validated.params.id }, contextFrom(req)));
+}
+
 export async function changeStatus(req, res) {
-  const order = await orderService.changeOrderStatus(req.validated.params.id, req.validated.body.status, contextFrom(req));
+  const order = await orderService.changeOrderStatus(req.validated.params.id, req.validated.body.status, contextFrom(req), req.validated.body.quantity);
   res.json({ order });
 }
 

@@ -1,24 +1,49 @@
 import { nextCode } from "../models/Counter.js";
+import { CustomerOrder } from "../models/CustomerOrder.js";
+import { Order } from "../models/Order.js";
 import { Sale } from "../models/Sale.js";
 import { Yantra } from "../models/Yantra.js";
 import { ApiError } from "../utils/ApiError.js";
 import { csvRow } from "../utils/csv.js";
 import { escapeRegex, pageParams, pageResult } from "../utils/pagination.js";
 import { audit } from "./audit.service.js";
+import { linkedOrderFilter, recordSaleOnCustomer, resolveCustomerInSession, reverseSaleOnCustomer } from "./customerLink.service.js";
 import { roundQty, toId, withTransaction } from "./context.js";
 import { invalidateDashboard } from "./dashboard.service.js";
 import { applyMovementInSession } from "./movement.service.js";
+import { splitOrderInSession } from "./order.service.js";
 
 const money = (v) => Math.round(v * 100) / 100;
 
+/** Validates the production order a line was scanned from and dispatches the billed quantity. */
+async function dispatchProductionOrder(session, line, ctx) {
+  const order = await Order.findById(line.productionOrderId).session(session).lean();
+  if (!order || String(order.yantraId) !== String(line.itemId)) {
+    throw ApiError.badRequest("The production order does not match this product");
+  }
+  if (order.status !== "Completed") {
+    throw ApiError.conflict(`Order ${order.orderNumber} is ${order.status}. Only completed orders can be billed.`);
+  }
+  const billedQty = Math.ceil(line.qty);
+  const batch = billedQty < order.quantity ? await splitOrderInSession(session, order, billedQty, ctx) : order;
+  const dispatchedAt = new Date();
+  await Order.updateOne({ _id: batch._id }, { $set: { status: "Dispatched", dispatchedAt } }, { session });
+  await CustomerOrder.updateMany(linkedOrderFilter(batch), { $set: { productionDispatchedAt: dispatchedAt } }, { session });
+  await audit(ctx, "order.status", "Order", batch._id, { from: "Completed", to: "Dispatched", via: "pos" }, session);
+  return batch;
+}
+
 export async function createSale(data, ctx) {
-  const { customerName = "Walk-in Customer", customerPhone = "", discount = 0, lines, idempotencyKey } = data;
+  const { customerId, customerName = "Walk-in Customer", customerPhone = "", discount = 0, lines, idempotencyKey } = data;
 
   const result = await withTransaction(async (session) => {
     const existing = await Sale.findOne({ idempotencyKey }).session(session).lean();
     if (existing) return { sale: existing, replayed: true };
 
     const invoiceNumber = await nextCode("INV", session);
+    // After nextCode: its counter write serialises concurrent sales, so two tills cannot create the same customer twice.
+    const customer = await resolveCustomerInSession(session, { customerId, name: customerName, phone: customerPhone }, ctx);
+    const productionOrders = new Map();
     const shapedLines = [];
     let subtotal = 0;
     let taxTotal = 0;
@@ -48,6 +73,10 @@ export async function createSale(data, ctx) {
         },
         ctx,
       );
+
+      if (line.productionOrderId) {
+        productionOrders.set(String(item._id), await dispatchProductionOrder(session, line, ctx));
+      }
 
       const unitPrice = item.sellingPrice ?? 0;
       const taxPercent = item.taxPercent ?? 0;
@@ -80,6 +109,7 @@ export async function createSale(data, ctx) {
         {
           invoiceNumber,
           barcode: invoiceNumber,
+          customerId: customer._id,
           customerName,
           customerPhone,
           lines: shapedLines,
@@ -95,6 +125,7 @@ export async function createSale(data, ctx) {
       { session },
     );
 
+    await recordSaleOnCustomer(session, { sale: created.toObject(), customer, productionOrders }, ctx);
     await audit(ctx, "sale.create", "Sale", created._id, { invoiceNumber, grandTotal }, session);
     return { sale: created.toObject(), replayed: false };
   });
@@ -135,6 +166,7 @@ export async function voidSale(id, payload = {}, ctx) {
 
     let returnedNowTotal = 0;
     const returnedSummary = [];
+    const returnedLines = [];
     const seqStamp = Date.now();
 
     for (const [key, qtyToReturn] of returnMap.entries()) {
@@ -164,6 +196,7 @@ export async function voidSale(id, payload = {}, ctx) {
       line.returnedQty = roundQty(line.returnedQty + qtyToReturn);
       const lineRefund = money((line.lineTotal / line.qty) * qtyToReturn);
       returnedNowTotal = money(returnedNowTotal + lineRefund);
+      returnedLines.push({ itemId: line.itemId, qty: qtyToReturn });
       returnedSummary.push({ name: line.name, qty: qtyToReturn, amount: lineRefund });
     }
 
@@ -186,6 +219,7 @@ export async function voidSale(id, payload = {}, ctx) {
       { new: true, session },
     ).lean();
     if (!updated) throw ApiError.conflict("Sale was modified concurrently");
+    await reverseSaleOnCustomer(session, existing._id, returnedLines);
 
     await audit(
       ctx,

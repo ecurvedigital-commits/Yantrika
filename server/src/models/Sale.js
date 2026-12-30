@@ -22,6 +22,7 @@ const saleSchema = new mongoose.Schema(
   {
     invoiceNumber: { type: String, required: true, unique: true },
     barcode: { type: String, required: true, unique: true },
+    customerId: { type: mongoose.Schema.Types.ObjectId, ref: "Customer", default: null },
     customerName: { type: String, trim: true, maxlength: 120, default: "Walk-in Customer" },
     customerPhone: { type: String, trim: true, maxlength: 24, default: "" },
     lines: { type: [saleLineSchema], validate: (v) => v.length > 0 },

@@ -85,7 +85,7 @@ export async function getCustomerAnalytics({ range = "all", from, to, limit = 10
         },
       },
       { $sort: { ordersCount: -1, totalValue: -1 } },
-      { $limit: limit },
+      ...(limit === "all" ? [] : [{ $limit: limit }]),
     ]),
     CustomerOrder.aggregate([
       { $match: orderMatch },
@@ -127,6 +127,24 @@ export async function getCustomerAnalytics({ range = "all", from, to, limit = 10
       },
     ]),
   ]);
+
+  if (limit === "all") {
+    const ranked = new Set(perCustomer.map((c) => c.id));
+    const others = await Customer.find({ archivedAt: null }, { name: 1, phone: 1 }).sort({ name: 1 }).lean();
+    for (const c of others) {
+      if (ranked.has(String(c._id))) continue;
+      perCustomer.push({
+        id: String(c._id),
+        name: c.name,
+        phone: c.phone || "",
+        ordersCount: 0,
+        totalValue: 0,
+        deliveredValue: 0,
+        pendingValue: 0,
+        lastOrderDate: null,
+      });
+    }
+  }
 
   const stats = overallStats[0] || {
     activeCustomers: 0,

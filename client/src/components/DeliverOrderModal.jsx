@@ -14,7 +14,7 @@ export function DeliverOrderModal({ order, onClose, onDelivered }) {
     Object.fromEntries(
       pendingItems.map((it) => [
         it.id,
-        it.readyToDeliver === false ? "0" : String(it.pendingQty ?? it.orderedQty - it.deliveredQty),
+        String(it.availableQty ?? it.pendingQty ?? it.orderedQty - it.deliveredQty),
       ]),
     ),
   );
@@ -61,6 +61,10 @@ export function DeliverOrderModal({ order, onClose, onDelivered }) {
               toast.error(`Cannot deliver ${qty} for ${it.name} — only ${pend} pending.`);
               return;
             }
+            if (it.availableQty !== undefined && qty > it.availableQty) {
+              toast.error(`Only ${it.availableQty} ${cleanUnit(it.unit)} of ${it.name} in stock.`);
+              return;
+            }
             deliveries.push({ itemId: it.id, qty, note: note.trim() });
           }
           if (deliveries.length === 0) {
@@ -79,13 +83,22 @@ export function DeliverOrderModal({ order, onClose, onDelivered }) {
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-bold text-slate-900 dark:text-white">{it.name}</p>
+                    {it.availableQty > 0 ? (
+                      <span className="rounded-full bg-emerald-500/15 px-2 py-0.5 text-[10px] font-bold text-emerald-700 dark:text-emerald-300">
+                        {it.availableQty} {unit} ready from stock
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-700 dark:text-rose-300">
+                        Out of stock
+                      </span>
+                    )}
                     {it.prodStatus === "Dispatched" ? (
                       <span className="rounded-full bg-violet-500/15 px-2 py-0.5 text-[10px] font-bold text-violet-700 dark:text-violet-300">
-                        Ready (Dispatched)
+                        Dispatched
                       </span>
                     ) : it.prodStatus === "In Production" ? (
                       <span className="rounded-full bg-amber-500/15 px-2 py-0.5 text-[10px] font-bold text-amber-700 dark:text-amber-300">
-                        In Production (not dispatched yet)
+                        {it.inProductionQty} {unit} in production
                       </span>
                     ) : null}
                   </div>
@@ -99,7 +112,7 @@ export function DeliverOrderModal({ order, onClose, onDelivered }) {
                   <input
                     type="number"
                     min="0"
-                    max={pend}
+                    max={it.availableQty ?? pend}
                     step="any"
                     className="form-field w-28 text-right font-bold"
                     value={quantities[it.id] ?? ""}

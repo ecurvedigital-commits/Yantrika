@@ -128,7 +128,8 @@ export default function CustomerDetail() {
         <div className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
           {orders.map((ord) => {
             const expanded = expandedId === ord.id;
-            const canDeliver = ord.status === "pending" || ord.status === "partial";
+            const canDeliver =
+              (ord.status === "pending" || ord.status === "partial") && ord.items.some((it) => it.availableQty > 0);
             return (
               <div key={ord.id} className="p-4 sm:px-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -140,6 +141,11 @@ export default function CustomerDetail() {
                     {expanded ? <ChevronUp className="h-4 w-4 text-slate-400" /> : <ChevronDown className="h-4 w-4 text-slate-400" />}
                     <div>
                       <span className="font-mono font-extrabold text-indigo-600 dark:text-indigo-400">{ord.orderNo}</span>
+                      {ord.invoiceNumber ? (
+                        <span className="ml-1.5 rounded-full bg-indigo-500/10 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                          POS · {ord.invoiceNumber}
+                        </span>
+                      ) : null}
                       <span className="ml-2 text-xs text-slate-500">{new Date(ord.createdAt).toLocaleDateString("en-IN")}</span>
                       <p className="text-xs text-slate-500">
                         Total: <strong>{formatInr(ord.totalAmount)}</strong> · Delivered: {formatInr(ord.deliveredAmount)}

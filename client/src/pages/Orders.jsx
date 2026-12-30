@@ -1,27 +1,41 @@
 import { useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import toast from "react-hot-toast";
-import { CheckCircle2, Kanban, List, Plus, Barcode, ShoppingCart, Truck, UserCheck, XCircle } from "lucide-react";
+import { CheckCircle2, Kanban, List, Plus, Barcode, ShoppingCart, Trash2, Truck, XCircle } from "lucide-react";
 import { Link } from "react-router-dom";
 import { BarcodeLabelModal } from "../components/BarcodeLabelModal.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { PageHeader, Panel, PrimaryButton, SecondaryButton } from "../components/PageHeader.jsx";
 import { PageSkeleton } from "../components/Skeleton.jsx";
+import { hasTabAccess } from "../config/permissions.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { api } from "../services/api.js";
-import { cleanUnit, formatInr } from "../utils/sound.js";
+import { cleanUnit } from "../utils/sound.js";
 
 const COLUMNS = ["Open", "In Production", "Completed", "Dispatched", "Cancelled"];
 
-const CUST_BADGE = {
-  pending: "bg-amber-500/15 text-amber-700 dark:text-amber-300",
-  partial: "bg-sky-500/15 text-sky-700 dark:text-sky-300",
-  delivered: "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300",
-  cancelled: "bg-rose-500/15 text-rose-600 dark:text-rose-300",
-};
+const STEP_LABELS = { "In Production": "Start", Completed: "Complete", Dispatched: "Dispatch" };
+
+const HISTORY_COLUMNS = ["Dispatched", "Cancelled"];
+
+const NEW_CUSTOMER = "new";
+
+/** Finished stock on hand, shown before an item goes into production. */
+function StockBadge({ stock }) {
+  const style =
+    stock > 0
+      ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+      : "bg-rose-500/15 text-rose-700 dark:text-rose-300";
+  return (
+    <span className={`mt-2 inline-block rounded-full px-2.5 py-0.5 text-xs font-bold ${style}`}>
+      {stock > 0 ? `Available in stock: ${stock} pcs` : "Out of stock"}
+    </span>
+  );
+}
 
 export default function Orders() {
-  const { isStaff } = useAuth();
+  const { user, isAdmin, isStaff } = useAuth();
+  const canCreate = hasTabAccess(user, "orders_create");
   const queryClient = useQueryClient();
   const [view, setView] = useState("kanban");
   const [showCreate, setShowCreate] = useState(false);
@@ -29,14 +43,14 @@ export default function Orders() {
   const [quantity, setQuantity] = useState("50");
   const [customer, setCustomer] = useState("");
   const [selectedCustomerId, setSelectedCustomerId] = useState("");
+  const [newName, setNewName] = useState("");
+  const [newPhone, setNewPhone] = useState("");
   const [qrTarget, setQrTarget] = useState(null);
+  const [step, setStep] = useState(null);
+  const [clearTarget, setClearTarget] = useState(null);
 
   const ordersQuery = useQuery({ queryKey: ["orders"], queryFn: () => api.orders.list({ limit: 100 }) });
   const yantrasQuery = useQuery({ queryKey: ["yantras"], queryFn: () => api.yantras.list({ limit: 100 }) });
-  const customerOrdersQuery = useQuery({
-    queryKey: ["customer-orders", "production-view"],
-    queryFn: () => api.customerOrders.list({ limit: 25 }),
-  });
   const customersQuery = useQuery({
     queryKey: ["customers", "production-dropdown"],
     queryFn: () => api.customers.list({ limit: 100 }),
@@ -51,6 +65,8 @@ export default function Orders() {
     queryClient.invalidateQueries({ queryKey: ["movements"] });
     queryClient.invalidateQueries({ queryKey: ["customer-orders"] });
     queryClient.invalidateQueries({ queryKey: ["customer-detail"] });
+    queryClient.invalidateQueries({ queryKey: ["customers"] });
+    queryClient.invalidateQueries({ queryKey: ["customer-analytics"] });
   };
 
   const createMutation = useMutation({
@@ -64,10 +80,21 @@ export default function Orders() {
     onError: (err) => toast.error(err.message),
   });
 
-  const statusMutation = useMutation({
-    mutationFn: ({ id, status }) => api.orders.changeStatus(id, status),
+  const clearMutation = useMutation({
+    mutationFn: ({ order, status }) => (order ? api.orders.clearHistory(order.id) : api.orders.clearHistoryBulk(status)),
     onSuccess: (res) => {
-      toast.success(`${res.order.orderNumber} marked ${res.order.status}`);
+      toast.success(res.message);
+      invalidate();
+      setClearTarget(null);
+    },
+    onError: (err) => toast.error(err.message),
+  });
+
+  const statusMutation = useMutation({
+    mutationFn: ({ id, status, quantity: qty }) => api.orders.changeStatus(id, status, qty),
+    onSuccess: (res) => {
+      toast.success(`${res.order.orderNumber}: ${res.order.quantity} units marked ${res.order.status}`);
+      setStep(null);
       invalidate();
       if (res.order.status === "Completed" && res.order.yantra) {
         const y = yantras.find((item) => item.id === res.order.yantraId) || res.order.yantra;
@@ -85,11 +112,15 @@ export default function Orders() {
     onError: (err) => toast.error(err.message),
   });
 
+  // Asks how many units move on, unless there is only one.
+  const openStep = (order, status) => {
+    if (order.quantity > 1) setStep({ order, status, qty: String(order.quantity) });
+    else statusMutation.mutate({ id: order.id, status });
+  };
+
   const yantras = yantrasQuery.data?.items || [];
   const activeYantra = yantras.find((y) => y.id === (yantraId || yantras[0]?.id));
   const customerList = customersQuery.data?.items || [];
-  const selectedCustomerObj = customerList.find((c) => c.id === selectedCustomerId) || null;
-  const customerOrders = customerOrdersQuery.data?.items || [];
 
   if (ordersQuery.isLoading || yantrasQuery.isLoading) return <PageSkeleton />;
 
@@ -121,12 +152,14 @@ export default function Orders() {
                 <List className="h-4 w-4" />
               </button>
             </div>
-            {isStaff ? (
+            {canCreate ? (
               <PrimaryButton
                 onClick={() => {
                   setYantraId(yantras[0]?.id || "");
                   setSelectedCustomerId("");
                   setCustomer("");
+                  setNewName("");
+                  setNewPhone("");
                   setShowCreate(true);
                 }}
               >
@@ -143,14 +176,25 @@ export default function Orders() {
           {COLUMNS.map((col) => {
             const colOrders = orders.filter((o) => o.status === col);
             return (
-              <Panel key={col} className="flex flex-col p-4">
+              <Panel key={col} className="flex h-[540px] flex-col p-4">
                 <div className="mb-3 flex items-center justify-between">
                   <h2 className="text-sm font-extrabold text-slate-900 dark:text-white">{col}</h2>
+                  <div className="flex items-center gap-2">
+                  {isAdmin && HISTORY_COLUMNS.includes(col) && colOrders.length > 0 ? (
+                    <button
+                      type="button"
+                      onClick={() => setClearTarget({ status: col })}
+                      className="text-xs font-bold text-rose-600 hover:underline dark:text-rose-400"
+                    >
+                      Clear all
+                    </button>
+                  ) : null}
                   <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
                     {colOrders.length}
                   </span>
+                  </div>
                 </div>
-                <div className="max-h-[460px] space-y-3 overflow-y-auto pr-1">
+                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto pr-1">
                   {colOrders.map((order) => (
                     <div
                       key={order.id}
@@ -163,6 +207,7 @@ export default function Orders() {
                           </span>
                           <h3 className="text-sm font-bold text-slate-900 dark:text-white">{order.yantra?.name}</h3>
                         </div>
+                        <div className="flex shrink-0">
                         <button
                           type="button"
                           onClick={() =>
@@ -172,7 +217,7 @@ export default function Orders() {
                               code: order.orderNumber,
                               barcode: order.barcode || order.orderNumber,
                               name: order.yantra?.name || order.orderNumber,
-                              spec: `${order.quantity} units · ${order.customer}`,
+                              spec: `${order.quantity} units`,
                               price: 0,
                             })
                           }
@@ -181,9 +226,21 @@ export default function Orders() {
                         >
                           <Barcode className="h-4 w-4" />
                         </button>
+                          {isAdmin && HISTORY_COLUMNS.includes(order.status) ? (
+                            <button
+                              type="button"
+                              onClick={() => setClearTarget({ order: order })}
+                              aria-label={`Clear ${order.orderNumber} from history`}
+                              title="Clear from history"
+                              className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 dark:hover:bg-rose-950/40"
+                            >
+                              <Trash2 className="h-4 w-4" />
+                            </button>
+                          ) : null}
+                        </div>
                       </div>
                       <p className="mt-1 text-xs text-slate-500">
-                        {order.quantity} units · {order.customer}
+                        {order.quantity} units{order.customerOrder ? ` · ${order.customerOrder.orderNo}` : ""}
                       </p>
                       {order.status === "Completed" ? (
                         <div className="mt-3 space-y-1.5">
@@ -191,7 +248,7 @@ export default function Orders() {
                             <PrimaryButton
                               className="min-h-[30px] w-full px-2.5 py-1 text-xs"
                               disabled={statusMutation.isPending}
-                              onClick={() => statusMutation.mutate({ id: order.id, status: "Dispatched" })}
+                              onClick={() => openStep(order, "Dispatched")}
                             >
                               <Truck className="h-3.5 w-3.5" />
                               Mark Dispatched
@@ -208,7 +265,7 @@ export default function Orders() {
                         <div className="mt-3">
                           <span className="inline-flex w-full items-center justify-center gap-1 rounded-xl bg-violet-500/15 px-2.5 py-1.5 text-xs font-bold text-violet-700 dark:text-violet-300">
                             <Truck className="h-3.5 w-3.5" />
-                            Dispatched (Ready to Deliver)
+                            Dispatched in Production
                           </span>
                         </div>
                       ) : null}
@@ -217,14 +274,14 @@ export default function Orders() {
                           {order.status === "Open" ? (
                             <SecondaryButton
                               className="min-h-[30px] px-2.5 py-1 text-xs"
-                              onClick={() => statusMutation.mutate({ id: order.id, status: "In Production" })}
+                              onClick={() => openStep(order, "In Production")}
                             >
                               Start
                             </SecondaryButton>
                           ) : null}
                           <PrimaryButton
                             className="min-h-[30px] px-2.5 py-1 text-xs"
-                            onClick={() => statusMutation.mutate({ id: order.id, status: "Completed" })}
+                            onClick={() => openStep(order, "Completed")}
                           >
                             <CheckCircle2 className="h-3.5 w-3.5" />
                             Complete
@@ -257,9 +314,9 @@ export default function Orders() {
                 <th className="px-4 py-3 font-semibold">Order</th>
                 <th className="px-4 py-3 font-semibold">Yantra</th>
                 <th className="px-4 py-3 text-right font-semibold">Qty</th>
-                <th className="px-4 py-3 font-semibold">Customer</th>
+                <th className="px-4 py-3 font-semibold">Customer order #</th>
                 <th className="px-4 py-3 font-semibold">Status</th>
-                <th className="px-4 py-3 text-right font-semibold">QR</th>
+                <th className="px-4 py-3 text-right font-semibold">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
@@ -268,7 +325,7 @@ export default function Orders() {
                   <td className="px-4 py-3 font-mono font-bold text-indigo-600 dark:text-indigo-400">{o.orderNumber}</td>
                   <td className="px-4 py-3 font-semibold">{o.yantra?.name}</td>
                   <td className="px-4 py-3 text-right font-bold">{o.quantity}</td>
-                  <td className="px-4 py-3 text-slate-500">{o.customer}</td>
+                  <td className="px-4 py-3 text-slate-500">{o.customerOrder?.orderNo || "—"}</td>
                   <td className="px-4 py-3">
                     <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-semibold dark:bg-slate-800">
                       {o.status}
@@ -284,7 +341,7 @@ export default function Orders() {
                           code: o.orderNumber,
                           barcode: o.barcode || o.orderNumber,
                           name: o.yantra?.name || o.orderNumber,
-                          spec: `${o.quantity} units · ${o.customer}`,
+                          spec: `${o.quantity} units`,
                           price: 0,
                         })
                       }
@@ -292,6 +349,17 @@ export default function Orders() {
                     >
                       <Barcode className="h-4 w-4" />
                     </button>
+                    {isAdmin && HISTORY_COLUMNS.includes(o.status) ? (
+                      <button
+                        type="button"
+                        onClick={() => setClearTarget({ order: o })}
+                        aria-label={`Clear ${o.orderNumber} from history`}
+                        title="Clear from history"
+                        className="ml-1.5 rounded-xl border border-slate-200 p-2 text-rose-600 hover:bg-rose-50 dark:border-slate-700"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    ) : null}
                   </td>
                 </tr>
               ))}
@@ -300,60 +368,69 @@ export default function Orders() {
         </Panel>
       )}
 
-      <Panel className="overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200/70 px-5 py-3.5 dark:border-slate-800">
-          <div>
-            <h2 className="text-sm font-bold text-slate-900 dark:text-white">
-              Customer Orders (From Customer Side)
-            </h2>
-            <p className="text-xs text-slate-500">
-              All orders placed by customers with customer details and pending quantities.
-            </p>
+      {clearTarget ? (
+        <Modal
+          title={clearTarget.order ? `Clear ${clearTarget.order.orderNumber}?` : `Clear all ${clearTarget.status.toLowerCase()} orders?`}
+          onClose={() => setClearTarget(null)}
+        >
+          <p className="text-sm text-slate-600 dark:text-slate-300">
+            {clearTarget.order ? "This order" : `Every ${clearTarget.status.toLowerCase()} order`} will be removed from the production
+            page. This cannot be undone here. Stock and customer orders do not change.
+          </p>
+          <div className="mt-5 flex justify-end gap-2">
+            <SecondaryButton onClick={() => setClearTarget(null)}>Cancel</SecondaryButton>
+            <PrimaryButton
+              className="from-rose-600 to-rose-500"
+              disabled={clearMutation.isPending}
+              onClick={() => clearMutation.mutate(clearTarget)}
+            >
+              {clearMutation.isPending ? "Clearing..." : "Clear history"}
+            </PrimaryButton>
           </div>
-          <Link to="/customer-orders" className="text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400">
-            Manage all customer orders →
-          </Link>
-        </div>
-        <div className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
-          {customerOrders.map((co) => (
-            <div key={co.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-xs">
-              <div className="min-w-0 space-y-1">
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="font-mono font-extrabold text-indigo-600 dark:text-indigo-400">{co.orderNo}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-[11px] font-bold capitalize ${CUST_BADGE[co.status] || ""}`}>
-                    {co.status}
-                  </span>
-                  <span className="text-slate-400">{new Date(co.createdAt).toLocaleDateString("en-IN")}</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2 text-slate-700 dark:text-slate-200">
-                  <UserCheck className="h-3.5 w-3.5 text-sky-500" />
-                  {co.customer ? (
-                    <Link to={`/customers/${co.customer.id}`} className="font-bold hover:text-indigo-600 hover:underline">
-                      {co.customer.name}
-                    </Link>
-                  ) : (
-                    <span className="font-bold">Customer</span>
-                  )}
-                  {co.customer?.phone ? <span className="text-slate-500">· {co.customer.phone}</span> : null}
-                  <span className="font-bold text-slate-900 dark:text-white">· {formatInr(co.totalAmount)}</span>
-                </div>
-                <div className="flex flex-wrap gap-2 text-slate-500">
-                  {co.items.map((it) => (
-                    <span key={it.id} className="rounded-lg bg-slate-100 px-2 py-0.5 dark:bg-slate-800">
-                      <strong className="text-slate-800 dark:text-slate-200">{it.name}</strong>: {it.deliveredQty}/{it.orderedQty}{" "}
-                      {cleanUnit(it.unit)}
-                      {it.pendingQty > 0 ? <span className="ml-1 font-bold text-amber-600">({it.pendingQty} pending)</span> : null}
-                    </span>
-                  ))}
-                </div>
-              </div>
+        </Modal>
+      ) : null}
+
+      {step ? (
+        <Modal
+          title={`${STEP_LABELS[step.status]} ${step.order.orderNumber}`}
+          description={`${step.order.yantra?.name || "Order"} · ${step.order.quantity} units in this order`}
+          onClose={() => setStep(null)}
+        >
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              statusMutation.mutate({ id: step.order.id, status: step.status, quantity: Number(step.qty) });
+            }}
+          >
+            <label className="block">
+              <span className="form-label">How many units to {STEP_LABELS[step.status].toLowerCase()}?</span>
+              <input
+                type="number"
+                min="1"
+                max={step.order.quantity}
+                step="1"
+                autoFocus
+                required
+                className="form-field"
+                value={step.qty}
+                onChange={(e) => setStep({ ...step, qty: e.target.value })}
+              />
+            </label>
+            {Number(step.qty) > 0 && Number(step.qty) < step.order.quantity ? (
+              <p className="text-xs text-slate-500">
+                {step.qty} units move to {step.status}. The other {step.order.quantity - Number(step.qty)} stay in {step.order.status}.
+              </p>
+            ) : null}
+            <div className="flex justify-end gap-2">
+              <SecondaryButton onClick={() => setStep(null)}>Cancel</SecondaryButton>
+              <PrimaryButton type="submit" disabled={statusMutation.isPending}>
+                {statusMutation.isPending ? "Saving..." : STEP_LABELS[step.status]}
+              </PrimaryButton>
             </div>
-          ))}
-          {customerOrders.length === 0 ? (
-            <p className="py-6 text-center text-xs text-slate-400">No customer orders recorded yet.</p>
-          ) : null}
-        </div>
-      </Panel>
+          </form>
+        </Modal>
+      ) : null}
 
       {showCreate ? (
         <Modal
@@ -370,6 +447,11 @@ export default function Orders() {
                 yantraId: activeYantra?.id,
                 quantity: Number(quantity),
                 customer: customer.trim() || "Walk-in customer",
+                ...(selectedCustomerId === NEW_CUSTOMER
+                  ? { newCustomer: { name: newName.trim(), phone: newPhone.trim() } }
+                  : selectedCustomerId
+                    ? { customerId: selectedCustomerId }
+                    : {}),
               });
             }}
           >
@@ -383,10 +465,11 @@ export default function Orders() {
                 >
                   {yantras.map((y) => (
                     <option key={y.id} value={y.id}>
-                      {y.name} ({y.code})
+                      {y.name} ({y.code}) · {y.stock ?? 0} pcs in stock
                     </option>
                   ))}
                 </select>
+                {activeYantra ? <StockBadge stock={activeYantra.stock ?? 0} /> : null}
               </label>
               <label className="block">
                 <span className="form-label">Order quantity</span>
@@ -404,16 +487,10 @@ export default function Orders() {
                 <select
                   className="form-field"
                   value={selectedCustomerId}
-                  onChange={(e) => {
-                    const cid = e.target.value;
-                    setSelectedCustomerId(cid);
-                    const found = customerList.find((c) => c.id === cid);
-                    if (found) {
-                      setCustomer(`${found.name}${found.phone ? ` (${found.phone})` : ""}`);
-                    }
-                  }}
+                  onChange={(e) => setSelectedCustomerId(e.target.value)}
                 >
-                  <option value="">-- Custom / Walk-in reference --</option>
+                  <option value="">-- No customer (stock / batch) --</option>
+                  <option value={NEW_CUSTOMER}>+ New / walk-in customer</option>
                   {customerList.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} {c.phone ? `(${c.phone})` : ""}
@@ -421,17 +498,20 @@ export default function Orders() {
                   ))}
                 </select>
               </label>
-              {selectedCustomerObj ? (
-                <div className="rounded-xl border border-indigo-200/70 bg-indigo-50/50 p-3 text-xs text-slate-700 sm:col-span-2 dark:border-indigo-900/50 dark:bg-indigo-950/30 dark:text-slate-300">
-                  <p className="font-bold text-indigo-700 dark:text-indigo-300">{selectedCustomerObj.name}</p>
-                  <p>
-                    {[selectedCustomerObj.phone, selectedCustomerObj.email, selectedCustomerObj.address].filter(Boolean).join(" · ") ||
-                      "No extra contact details"}
-                  </p>
-                </div>
+              {selectedCustomerId === NEW_CUSTOMER ? (
+                <>
+                  <label className="block">
+                    <span className="form-label">New customer name</span>
+                    <input className="form-field" maxLength={120} value={newName} onChange={(e) => setNewName(e.target.value)} required />
+                  </label>
+                  <label className="block">
+                    <span className="form-label">Phone (optional)</span>
+                    <input className="form-field" maxLength={24} value={newPhone} onChange={(e) => setNewPhone(e.target.value)} placeholder="+91 ..." />
+                  </label>
+                </>
               ) : null}
               <label className="block sm:col-span-2">
-                <span className="form-label">Customer / order reference</span>
+                <span className="form-label">{selectedCustomerId ? "Order notes (optional)" : "Order reference (optional)"}</span>
                 <input
                   className="form-field"
                   value={customer}

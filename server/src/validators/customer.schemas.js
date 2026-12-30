@@ -5,7 +5,6 @@ const objectId = z.string().regex(/^[0-9a-fA-F]{24}$/, "Invalid ID format");
 const trimmed = (min, max) => z.string().trim().min(min).max(max);
 const optionalTrimmed = (max) => z.string().trim().max(max).optional().default("");
 const positiveQty = z.coerce.number().finite().positive().max(1_000_000);
-const nonNegative = z.coerce.number().finite().min(0).max(1_000_000_000);
 
 export const customerQuerySchema = z
   .object({
@@ -81,7 +80,6 @@ const customerOrderItemInputSchema = z
     material: objectId.optional(),
     yantra: objectId.optional(),
     orderedQty: positiveQty,
-    rate: nonNegative.optional(),
   })
   .strict()
   .refine((item) => Boolean(item.material || item.yantra || item.itemId), {
@@ -96,6 +94,7 @@ export const customerOrderQuerySchema = z
     sort: z.string().trim().max(32).optional(),
     status: z.enum(CUSTOMER_ORDER_STATUSES).optional(),
     customer: objectId.optional(),
+    source: z.enum(["pos", "orders"]).optional(),
     from: z.string().trim().max(32).optional(),
     to: z.string().trim().max(32).optional(),
   })
@@ -121,7 +120,6 @@ export const updateCustomerOrderSchema = z
             yantra: objectId.optional(),
             itemId: objectId.optional(),
             orderedQty: positiveQty,
-            rate: nonNegative,
           })
           .strict(),
       )
@@ -152,6 +150,18 @@ export const deliverCustomerOrderSchema = z
   })
   .strict();
 
+/** Without items, everything stock and running production cannot cover is produced. */
+export const produceCustomerOrderSchema = z
+  .object({
+    items: z
+      .array(z.object({ itemId: objectId, qty: z.coerce.number().int().min(1).max(1_000_000) }).strict())
+      .min(1, "Enter a quantity for at least one item")
+      .max(100)
+      .refine((items) => new Set(items.map((i) => i.itemId)).size === items.length, { message: "Each item can be listed only once" })
+      .optional(),
+  })
+  .strict();
+
 export const receiptQuerySchema = z
   .object({
     from: z.string().trim().max(32).optional(),
@@ -165,6 +175,6 @@ export const customerAnalyticsQuerySchema = z
     range: z.enum(["this_month", "last_30_days", "this_year", "custom", "all"]).optional().default("all"),
     from: z.string().trim().max(32).optional(),
     to: z.string().trim().max(32).optional(),
-    limit: z.coerce.number().int().min(1).max(50).optional().default(10),
+    limit: z.union([z.literal("all"), z.coerce.number().int().min(1).max(50)]).optional().default(10),
   })
   .strict();

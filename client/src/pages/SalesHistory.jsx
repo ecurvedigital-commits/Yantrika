@@ -53,6 +53,11 @@ export default function SalesHistory() {
     queryClient.invalidateQueries({ queryKey: ["materials"] });
     queryClient.invalidateQueries({ queryKey: ["yantras"] });
     queryClient.invalidateQueries({ queryKey: ["dashboard"] });
+    queryClient.invalidateQueries({ queryKey: ["orders"] });
+    queryClient.invalidateQueries({ queryKey: ["customers"] });
+    queryClient.invalidateQueries({ queryKey: ["customer-orders"] });
+    queryClient.invalidateQueries({ queryKey: ["customer-detail"] });
+    queryClient.invalidateQueries({ queryKey: ["customer-analytics"] });
   };
 
   const voidMutation = useMutation({

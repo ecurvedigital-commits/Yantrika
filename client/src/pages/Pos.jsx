@@ -69,9 +69,21 @@ export default function Pos() {
           return;
         }
         beepSuccess();
-        if (ord.customer) setCustomerName(ord.customer);
+        const linkedCustomer = ord.customerOrder?.customer;
+        if (linkedCustomer) {
+          setSelectedCustomerId(linkedCustomer.id);
+          setCustomerName(linkedCustomer.name);
+          setCustomerPhone(linkedCustomer.phone || "");
+        } else if (ord.customer) {
+          // Older orders carry the customer only as text: "Name (phone)".
+          const [, name, phone] = ord.customer.match(/^(.*?)\s*\((\+?[\d\s-]{7,})\)/) || [null, ord.customer, ""];
+          setSelectedCustomerId("");
+          setCustomerName(name);
+          setCustomerPhone(phone);
+        }
+        // Replaces any loose line of the same product: a bill holds each product once.
         setCart((prev) => [
-          ...prev,
+          ...prev.filter((c) => c.itemId !== yItem.id),
           {
             itemType: "Yantra",
             itemId: yItem.id,
@@ -83,6 +95,7 @@ export default function Pos() {
             taxPercent: yItem.taxPercent ?? 0,
             image: yItem.image,
             qty: ord.quantity,
+            productionOrderId: ord.id,
           },
         ]);
         toast.success(`Loaded ${ord.orderNumber} for dispatch billing`);
@@ -179,6 +192,9 @@ export default function Pos() {
       queryClient.invalidateQueries({ queryKey: ["sales"] });
       queryClient.invalidateQueries({ queryKey: ["orders"] });
       queryClient.invalidateQueries({ queryKey: ["customer-orders"] });
+      queryClient.invalidateQueries({ queryKey: ["customers"] });
+      queryClient.invalidateQueries({ queryKey: ["customer-detail"] });
+      queryClient.invalidateQueries({ queryKey: ["customer-analytics"] });
       queryClient.invalidateQueries({ queryKey: ["movements"] });
       queryClient.invalidateQueries({ queryKey: ["alerts"] });
       queryClient.invalidateQueries({ queryKey: ["dashboard"] });
@@ -193,13 +209,19 @@ export default function Pos() {
   const checkout = useCallback(() => {
     if (cart.length === 0 || saleMutation.isPending) return;
     saleMutation.mutate({
+      ...(selectedCustomerId ? { customerId: selectedCustomerId } : {}),
       customerName: customerName.trim() || "Walk-in Customer",
       customerPhone: customerPhone.trim(),
       discount: Number(totals.discount.toFixed(2)),
       idempotencyKey: idemKey,
-      lines: cart.map((c) => ({ itemType: c.itemType, itemId: c.itemId, qty: Number(c.qty) })),
+      lines: cart.map((c) => ({
+        itemType: c.itemType,
+        itemId: c.itemId,
+        qty: Number(c.qty),
+        ...(c.productionOrderId ? { productionOrderId: c.productionOrderId } : {}),
+      })),
     });
-  }, [cart, customerName, customerPhone, totals.discount, idemKey, saleMutation]);
+  }, [cart, selectedCustomerId, customerName, customerPhone, totals.discount, idemKey, saleMutation]);
 
   useEffect(() => {
     const orderCode = searchParams.get("order");
@@ -496,13 +518,14 @@ export default function Pos() {
                     const cid = e.target.value;
                     setSelectedCustomerId(cid);
                     const found = (customersQuery.data?.items || []).find((c) => c.id === cid);
-                    if (found) {
-                      setCustomerName(found.name);
-                      setCustomerPhone(found.phone || "");
-                    }
+                    setCustomerName(found?.name || "");
+                    setCustomerPhone(found?.phone || "");
                   }}
                 >
-                  <option value="">-- Walk-in / Custom customer --</option>
+                  <option value="">-- Walk-in / New customer --</option>
+                  {selectedCustomerId && !(customersQuery.data?.items || []).some((c) => c.id === selectedCustomerId) ? (
+                    <option value={selectedCustomerId}>{customerName}</option>
+                  ) : null}
                   {(customersQuery.data?.items || []).map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name} {c.phone ? `(${c.phone})` : ""}
@@ -513,12 +536,17 @@ export default function Pos() {
             ) : null}
             <label className="block">
               <span className="form-label">Customer / Dealer name</span>
-              <input className="form-field" value={customerName} onChange={(e) => setCustomerName(e.target.value)} placeholder="Walk-in Customer" />
+              <input className="form-field" value={customerName} onChange={(e) => { setCustomerName(e.target.value); setSelectedCustomerId(""); }} placeholder="Walk-in Customer" />
             </label>
             <label className="block">
               <span className="form-label">Phone (optional)</span>
-              <input className="form-field" value={customerPhone} onChange={(e) => setCustomerPhone(e.target.value)} placeholder="+91 ..." />
+              <input className="form-field" value={customerPhone} onChange={(e) => { setCustomerPhone(e.target.value); setSelectedCustomerId(""); }} placeholder="+91 ..." />
             </label>
+            <p className="text-xs text-slate-500">
+              {selectedCustomerId
+                ? "This bill will be added to the selected customer's orders."
+                : "New customers are saved to Customers at checkout. A known phone number adds the bill to that customer."}
+            </p>
             <div className="block">
               <div className="mb-1.5 flex items-center justify-between">
                 <span className="form-label mb-0">

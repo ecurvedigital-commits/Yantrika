@@ -8,7 +8,7 @@ import { createCustomerSchema, customerQuerySchema, receiptQuerySchema, updateCu
 const router = Router();
 router.use(authenticate);
 
-router.get("/", authorize(...ROLE_GROUPS.everyone), requireAnyTab("customers", "orders", "customer_analytics"), validate({ query: customerQuerySchema }), controller.list);
+router.get("/", authorize(...ROLE_GROUPS.everyone), requireAnyTab("customers", "orders", "customer_analytics", "pos"), validate({ query: customerQuerySchema }), controller.list);
 router.get("/:id", authorize(...ROLE_GROUPS.everyone), requireAnyTab("customers", "orders", "customer_analytics"), validate({ params: idParamSchema }), controller.getOne);
 router.get("/:id/receipt", authorize(...ROLE_GROUPS.everyone), requireAnyTab("customers", "orders"), validate({ params: idParamSchema, query: receiptQuerySchema }), controller.receipt);
 router.post("/", authorize(...ROLE_GROUPS.everyone), requireTab("customers"), validate({ body: createCustomerSchema }), controller.create);

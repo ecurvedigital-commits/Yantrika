@@ -294,7 +294,7 @@ export default function Users() {
         >
           <div className="mb-3 flex items-center justify-between">
             <span className="text-xs text-slate-500">
-              {accessPerms.length} of {APP_TABS.length} tabs enabled
+              {accessPerms.length} of {APP_TABS.length} permissions enabled
             </span>
             <div className="flex gap-2">
               <SecondaryButton className="min-h-[32px] px-3 py-1 text-xs" onClick={() => setAccessPerms(ALL_TAB_KEYS)}>

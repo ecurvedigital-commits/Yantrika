@@ -148,7 +148,10 @@ export const api = {
     create: (body) => request("/orders", { method: "POST", body }),
     update: (id, body) => request(`/orders/${id}`, { method: "PATCH", body }),
     remove: (id) => request(`/orders/${id}`, { method: "DELETE" }),
-    changeStatus: (id, status) => request(`/orders/${id}/status`, { method: "POST", body: { status } }),
+    changeStatus: (id, status, quantity) =>
+      request(`/orders/${id}/status`, { method: "POST", body: { status, ...(quantity ? { quantity } : {}) } }),
+    clearHistory: (id) => request(`/orders/${id}/history`, { method: "DELETE" }),
+    clearHistoryBulk: (status) => request(`/orders/history${qs({ status })}`, { method: "DELETE" }),
     issueMaterials: (id, body) => request(`/orders/${id}/issue-materials`, { method: "POST", body }),
   },
 
@@ -220,7 +223,7 @@ export const api = {
     create: (body) => request("/customer-orders", { method: "POST", body }),
     update: (id, body) => request(`/customer-orders/${id}`, { method: "PATCH", body }),
     deliver: (id, body) => request(`/customer-orders/${id}/deliver`, { method: "POST", body }),
-    produce: (id) => request(`/customer-orders/${id}/produce`, { method: "POST" }),
+    produce: (id, items) => request(`/customer-orders/${id}/produce`, { method: "POST", body: { items } }),
     remove: (id) => request(`/customer-orders/${id}`, { method: "DELETE" }),
   },
 

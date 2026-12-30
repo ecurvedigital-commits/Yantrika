@@ -7,6 +7,7 @@ import { useNavigate, useParams } from "react-router-dom";
 import { BubbleIcon } from "../components/BubbleIcon.jsx";
 import { LottieBadge } from "../components/LottieBadge.jsx";
 import { PageHeader, Panel, PrimaryButton, SecondaryButton } from "../components/PageHeader.jsx";
+import { hasTabAccess } from "../config/permissions.js";
 import { useAuth } from "../context/AuthContext.jsx";
 import { api, createIdempotencyKey } from "../services/api.js";
 
@@ -24,7 +25,7 @@ export default function Scan() {
 function ScanInner({ routeToken }) {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const { isStaff } = useAuth();
+  const { user } = useAuth();
 
   const [manualInput, setManualInput] = useState("");
   const [torch, setTorch] = useState(false);
@@ -372,7 +373,7 @@ function ScanInner({ routeToken }) {
             ))}
           </div>
 
-          {isStaff ? (
+          {hasTabAccess(user, "orders_create") ? (
             <form
               className="grid gap-3 border-t border-slate-200/70 pt-4 dark:border-slate-800 sm:grid-cols-[7rem_1fr_auto]"
               onSubmit={(e) => {

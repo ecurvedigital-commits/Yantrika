@@ -17,8 +17,97 @@ const BADGE_STYLE = {
   cancelled: "bg-rose-500/15 text-rose-600 dark:text-rose-300",
 };
 
-export default function CustomerAnalytics() {
+function RankingTable({ customers, emptyText = "No customer order data in this period." }) {
   const navigate = useNavigate();
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-sm">
+        <thead className="border-b border-slate-200/70 text-xs uppercase text-slate-500 dark:border-slate-800">
+          <tr>
+            <th className="px-4 py-3 font-semibold">#</th>
+            <th className="px-4 py-3 font-semibold">Customer</th>
+            <th className="px-4 py-3 text-right font-semibold">Orders</th>
+            <th className="px-4 py-3 text-right font-semibold">Total Value</th>
+            <th className="px-4 py-3 text-right font-semibold">Delivered Value</th>
+            <th className="px-4 py-3 text-right font-semibold">Pending Value</th>
+            <th className="px-4 py-3 font-semibold">Last Order</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
+          {customers.map((c, idx) => (
+            <tr
+              key={c.id}
+              onClick={() => navigate(`/customers/${c.id}`)}
+              className="cursor-pointer hover:bg-slate-50/80 dark:hover:bg-slate-900/50"
+            >
+              <td className="px-4 py-3 font-bold text-slate-400">{c.rank ?? idx + 1}</td>
+              <td className="px-4 py-3">
+                <Link to={`/customers/${c.id}`} className="font-bold text-indigo-600 hover:underline dark:text-indigo-400">
+                  {c.name}
+                </Link>
+                {c.phone ? <p className="text-xs text-slate-500">{c.phone}</p> : null}
+              </td>
+              <td className="px-4 py-3 text-right font-extrabold">{c.ordersCount}</td>
+              <td className="px-4 py-3 text-right font-bold">{formatInr(c.totalValue)}</td>
+              <td className="px-4 py-3 text-right font-semibold text-emerald-600">{formatInr(c.deliveredValue)}</td>
+              <td className="px-4 py-3 text-right font-semibold text-amber-600">{formatInr(c.pendingValue)}</td>
+              <td className="px-4 py-3 text-xs text-slate-500">
+                {c.lastOrderDate ? new Date(c.lastOrderDate).toLocaleDateString("en-IN") : "—"}
+              </td>
+            </tr>
+          ))}
+          {customers.length === 0 ? (
+            <tr>
+              <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-400">
+                {emptyText}
+              </td>
+            </tr>
+          ) : null}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Every customer in rank order for the period chosen on the page. */
+function AllRankingsModal({ params, onClose }) {
+  const [search, setSearch] = useState("");
+  const { data, isLoading, error } = useQuery({
+    queryKey: ["customer-analytics", "all-rankings", params],
+    queryFn: () => api.analytics.customers({ ...params, limit: "all" }),
+  });
+  const ranked = (data?.topCustomers || []).map((c, idx) => ({ ...c, rank: idx + 1 }));
+  const term = search.trim().toLowerCase();
+  const shown = term ? ranked.filter((c) => `${c.name} ${c.phone}`.toLowerCase().includes(term)) : ranked;
+
+  return (
+    <Modal
+      title={`All Customer Rankings${data ? ` (${ranked.length})` : ""}`}
+      description="Ranked by number of orders, then total value. Customers without orders are at the end."
+      onClose={onClose}
+      size="max-w-5xl"
+    >
+      <input
+        type="search"
+        className="form-field mb-3"
+        value={search}
+        onChange={(e) => setSearch(e.target.value)}
+        placeholder="Search customer name or phone..."
+        aria-label="Search customer rankings"
+      />
+      {isLoading ? <p className="py-10 text-center text-sm text-slate-400">Loading rankings...</p> : null}
+      {error ? <div className="form-error">{error.message}</div> : null}
+      {data ? (
+        <div className="max-h-[60vh] overflow-y-auto">
+          <RankingTable customers={shown} emptyText="No customers found." />
+        </div>
+      ) : null}
+    </Modal>
+  );
+}
+
+export default function CustomerAnalytics() {
+  const [showAllRankings, setShowAllRankings] = useState(false);
   const [range, setRange] = useState("all");
   const [limit, setLimit] = useState("10");
   const [from, setFrom] = useState("");
@@ -246,55 +335,17 @@ export default function CustomerAnalytics() {
       </section>
 
       <Panel className="overflow-hidden">
-        <div className="border-b border-slate-200/70 px-5 py-3.5 dark:border-slate-800">
+        <div className="flex items-center justify-between border-b border-slate-200/70 px-5 py-3.5 dark:border-slate-800">
           <h2 className="text-sm font-bold text-slate-900 dark:text-white">Customer Ranking</h2>
+          <button
+            type="button"
+            onClick={() => setShowAllRankings(true)}
+            className="text-xs font-bold text-indigo-600 hover:underline dark:text-indigo-400"
+          >
+            See all →
+          </button>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-sm">
-            <thead className="border-b border-slate-200/70 text-xs uppercase text-slate-500 dark:border-slate-800">
-              <tr>
-                <th className="px-4 py-3 font-semibold">#</th>
-                <th className="px-4 py-3 font-semibold">Customer</th>
-                <th className="px-4 py-3 text-right font-semibold">Orders</th>
-                <th className="px-4 py-3 text-right font-semibold">Total Value</th>
-                <th className="px-4 py-3 text-right font-semibold">Delivered Value</th>
-                <th className="px-4 py-3 text-right font-semibold">Pending Value</th>
-                <th className="px-4 py-3 font-semibold">Last Order</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
-              {topCustomers.map((c, idx) => (
-                <tr
-                  key={c.id}
-                  onClick={() => navigate(`/customers/${c.id}`)}
-                  className="cursor-pointer hover:bg-slate-50/80 dark:hover:bg-slate-900/50"
-                >
-                  <td className="px-4 py-3 font-bold text-slate-400">{idx + 1}</td>
-                  <td className="px-4 py-3">
-                    <Link to={`/customers/${c.id}`} className="font-bold text-indigo-600 hover:underline dark:text-indigo-400">
-                      {c.name}
-                    </Link>
-                    {c.phone ? <p className="text-xs text-slate-500">{c.phone}</p> : null}
-                  </td>
-                  <td className="px-4 py-3 text-right font-extrabold">{c.ordersCount}</td>
-                  <td className="px-4 py-3 text-right font-bold">{formatInr(c.totalValue)}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-emerald-600">{formatInr(c.deliveredValue)}</td>
-                  <td className="px-4 py-3 text-right font-semibold text-amber-600">{formatInr(c.pendingValue)}</td>
-                  <td className="px-4 py-3 text-xs text-slate-500">
-                    {c.lastOrderDate ? new Date(c.lastOrderDate).toLocaleDateString("en-IN") : "—"}
-                  </td>
-                </tr>
-              ))}
-              {topCustomers.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="px-4 py-10 text-center text-sm text-slate-400">
-                    No customer order data in this period.
-                  </td>
-                </tr>
-              ) : null}
-            </tbody>
-          </table>
-        </div>
+        <RankingTable customers={topCustomers} />
       </Panel>
 
       <Panel className="overflow-hidden">
@@ -362,6 +413,13 @@ export default function CustomerAnalytics() {
           </table>
         </div>
       </Panel>
+
+      {showAllRankings ? (
+        <AllRankingsModal
+          params={{ range, from: range === "custom" ? from : undefined, to: range === "custom" ? to : undefined }}
+          onClose={() => setShowAllRankings(false)}
+        />
+      ) : null}
 
       {kpiModal ? (
         <Modal

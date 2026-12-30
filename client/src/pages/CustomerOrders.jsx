@@ -7,9 +7,11 @@ import { CustomerOrderModal } from "../components/CustomerOrderModal.jsx";
 import { DeliverOrderModal } from "../components/DeliverOrderModal.jsx";
 import { Modal } from "../components/Modal.jsx";
 import { PageHeader, Panel, PrimaryButton, SecondaryButton } from "../components/PageHeader.jsx";
+import { ProduceOrderModal } from "../components/ProduceOrderModal.jsx";
 import { ShippingLabelModal } from "../components/ShippingLabelModal.jsx";
 import { PageSkeleton } from "../components/Skeleton.jsx";
 import { api } from "../services/api.js";
+import { producibleQty } from "../utils/production.js";
 import { handleCustomerReceiptPdf } from "../utils/receiptPdf.js";
 import { cleanUnit, formatInr } from "../utils/sound.js";
 
@@ -20,6 +22,11 @@ const BADGE_STYLE = {
   cancelled: "bg-rose-500/15 text-rose-600 dark:text-rose-300",
 };
 
+const TABS = [
+  { key: "orders", label: "Customer Orders", hint: "Orders to produce and deliver" },
+  { key: "pos", label: "Walk-in Orders", hint: "POS bills of new and existing customers" },
+];
+
 export default function CustomerOrders() {
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -28,6 +35,8 @@ export default function CustomerOrders() {
   const [customerFilter, setCustomerFilter] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
+  const [tab, setTab] = useState("orders");
+  const [produceTarget, setProduceTarget] = useState(null);
   const [showCreate, setShowCreate] = useState(false);
   const [deliverTarget, setDeliverTarget] = useState(null);
   const [editTarget, setEditTarget] = useState(null);
@@ -42,9 +51,10 @@ export default function CustomerOrders() {
   });
 
   const { data, isLoading, error } = useQuery({
-    queryKey: ["customer-orders", q, status, customerFilter, from, to],
+    queryKey: ["customer-orders", tab, q, status, customerFilter, from, to],
     queryFn: () =>
       api.customerOrders.list({
+        source: tab,
         q: q.trim(),
         status: status || undefined,
         customer: customerFilter || undefined,
@@ -82,7 +92,7 @@ export default function CustomerOrders() {
   });
 
   const produceMutation = useMutation({
-    mutationFn: (ord) => api.customerOrders.produce(ord.id),
+    mutationFn: ({ id, items }) => api.customerOrders.produce(id, items),
     onSuccess: (res) => {
       const nums = res.productionOrderNos || [];
       toast.success(`Sent to Production (Open): ${nums.join(", ")}`);
@@ -107,7 +117,8 @@ export default function CustomerOrders() {
         unit: cleanUnit(it.unit),
         deliveredQty: it.deliveredQty,
         orderedQty: String(it.orderedQty),
-        rate: String(it.rate),
+        rate: it.rate,
+        currentRate: it.currentRate ?? it.rate,
       })),
     );
   };
@@ -130,6 +141,26 @@ export default function CustomerOrders() {
           </PrimaryButton>
         }
       />
+
+      <div className="grid gap-2 sm:grid-cols-2" role="tablist" aria-label="Order type">
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            type="button"
+            role="tab"
+            aria-selected={tab === t.key}
+            onClick={() => setTab(t.key)}
+            className={`rounded-2xl border px-4 py-3 text-left transition ${
+              tab === t.key
+                ? "border-indigo-600 bg-indigo-600 text-white"
+                : "border-slate-200 bg-white/70 text-slate-700 hover:border-indigo-300 dark:border-slate-800 dark:bg-slate-900/60 dark:text-slate-200"
+            }`}
+          >
+            <span className="block text-sm font-bold">{t.label}</span>
+            <span className={`block text-xs ${tab === t.key ? "text-indigo-100" : "text-slate-500"}`}>{t.hint}</span>
+          </button>
+        ))}
+      </div>
 
       <Panel className="overflow-hidden">
         <div className="grid gap-3 border-b border-slate-200/70 p-4 sm:grid-cols-2 lg:grid-cols-5 dark:border-slate-800">
@@ -176,12 +207,18 @@ export default function CustomerOrders() {
             </thead>
             <tbody className="divide-y divide-slate-200/60 dark:divide-slate-800/60">
               {orders.map((ord) => {
-                const canDeliver = ord.status === "pending" || ord.status === "partial";
-                const canEdit = ord.status === "pending" || ord.status === "partial";
+                const isActive = ord.status === "pending" || ord.status === "partial";
+                const canDeliver = isActive && ord.items.some((it) => it.availableQty > 0);
+                const shortage = isActive ? ord.items.reduce((sum, it) => sum + (it.shortageQty || 0), 0) : 0;
                 return (
                   <tr key={ord.id} className="hover:bg-slate-50/60 dark:hover:bg-slate-900/40">
                     <td className="px-4 py-3">
-                      <span className="font-mono font-bold text-indigo-600 dark:text-indigo-400">{ord.orderNo}</span>
+                      <span className="whitespace-nowrap font-mono font-bold text-indigo-600 dark:text-indigo-400">{ord.orderNo}</span>
+                      {ord.invoiceNumber ? (
+                        <span className="ml-1.5 inline-block whitespace-nowrap rounded-full bg-indigo-500/10 px-2 py-0.5 text-[10px] font-bold text-indigo-700 dark:text-indigo-300">
+                          POS · {ord.invoiceNumber}
+                        </span>
+                      ) : null}
                       <p className="text-[11px] text-slate-400">{new Date(ord.createdAt).toLocaleDateString("en-IN")}</p>
                     </td>
                     <td className="px-4 py-3">
@@ -194,24 +231,29 @@ export default function CustomerOrders() {
                       )}
                     </td>
                     <td className="px-4 py-3 text-xs">
-                      <div className="space-y-0.5">
+                      <div className="min-w-[200px] space-y-1.5">
                         {ord.items.map((it) => (
-                          <div key={it.id} className="flex flex-wrap items-center gap-1">
+                          <div key={it.id} className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
                             <span className="font-semibold">{it.name}:</span>
                             <span>
                               {it.deliveredQty}/{it.orderedQty} {cleanUnit(it.unit)}
                             </span>
                             {it.pendingQty > 0 ? (
-                              <span className="font-bold text-amber-600">({it.pendingQty} pending)</span>
+                              <span className="whitespace-nowrap font-bold text-amber-600">({it.pendingQty} pending)</span>
                             ) : null}
-                            {it.pendingQty > 0 && it.prodStatus === "Dispatched" ? (
-                              <span className="rounded-full bg-violet-100 px-1.5 py-0.5 text-[10px] font-bold text-violet-700">
-                                Dispatched
+                            {isActive && it.availableQty > 0 ? (
+                              <span className="whitespace-nowrap rounded-full bg-emerald-500/15 px-2 py-0.5 text-[11px] font-bold text-emerald-700 dark:text-emerald-300">
+                                {it.availableQty} in stock
                               </span>
-                            ) : it.pendingQty > 0 && it.prodStatus ? (
-                              <span className="rounded-full bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
-                                In Prod
-                              </span>
+                            ) : null}
+                            {isActive && it.inProductionQty > 0 ? (
+                              <Link
+                                to="/orders"
+                                title={`Production orders: ${(ord.productionOrderNos || []).join(", ")}`}
+                                className="whitespace-nowrap rounded-full bg-indigo-500/10 px-2 py-0.5 text-[11px] font-bold text-indigo-700 hover:underline dark:text-indigo-300"
+                              >
+                                {it.inProductionQty} in production
+                              </Link>
                             ) : null}
                           </div>
                         ))}
@@ -222,7 +264,7 @@ export default function CustomerOrders() {
                         {ord.status}
                       </span>
                     </td>
-                    <td className="px-4 py-3 text-right font-bold">{formatInr(ord.totalAmount)}</td>
+                    <td className="whitespace-nowrap px-4 py-3 text-right font-bold">{formatInr(ord.totalAmount)}</td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1.5">
                         {ord.status !== "cancelled" && (ord.customerId || ord.customer?.id) ? (
@@ -274,40 +316,23 @@ export default function CustomerOrders() {
                             </button>
                           </>
                         ) : null}
-                        {canDeliver && (ord.items || []).some((it) => (it.pendingQty ?? 0) > 0 && it.yantra) ? (
-                          ord.productionSentAt ? (
-                            ord.productionDispatchedAt ? (
-                              <span className="rounded-xl bg-violet-500/15 px-2.5 py-1.5 text-[11px] font-bold text-violet-700 dark:text-violet-300">
-                                Ready (Dispatched)
-                              </span>
-                            ) : (
-                              <Link
-                                to="/orders"
-                                className="rounded-xl bg-indigo-50 px-2.5 py-1.5 text-[11px] font-bold text-indigo-700 hover:underline dark:bg-indigo-950/60 dark:text-indigo-300"
-                                title={`Sent to Production: ${(ord.productionOrderNos || []).join(", ")}`}
-                              >
-                                In Production
-                              </Link>
-                            )
-                          ) : (
-                            <SecondaryButton
-                              className="min-h-[34px] px-2.5 py-1 text-xs"
-                              disabled={produceMutation.isPending}
-                              onClick={() => produceMutation.mutate(ord)}
-                              title="Confirm and send pending quantity to Production Orders (Open)"
-                            >
-                              <Factory className="h-3.5 w-3.5" />
-                              + Produce
-                            </SecondaryButton>
-                          )
+                        {isActive && ord.items.some((it) => producibleQty(it) > 0) ? (
+                          <SecondaryButton
+                            className="min-h-[34px]! shrink-0 whitespace-nowrap px-3! py-1! text-xs!"
+                            onClick={() => setProduceTarget(ord)}
+                            title="Choose how many units to produce"
+                          >
+                            <Factory className="h-3.5 w-3.5" />
+                            Produce{shortage > 0 ? ` ${shortage}` : ""}
+                          </SecondaryButton>
                         ) : null}
-                        {canDeliver && (!ord.productionSentAt || ord.productionDispatchedAt) ? (
-                          <PrimaryButton className="min-h-[34px] px-3 py-1 text-xs" onClick={() => setDeliverTarget(ord)}>
+                        {canDeliver ? (
+                          <PrimaryButton className="min-h-[34px]! shrink-0 whitespace-nowrap px-3! py-1! text-xs!" onClick={() => setDeliverTarget(ord)}>
                             <Truck className="h-3.5 w-3.5" />
                             Deliver
                           </PrimaryButton>
                         ) : null}
-                        {canEdit ? (
+                        {isActive ? (
                           <button
                             type="button"
                             onClick={() => openEdit(ord)}
@@ -335,7 +360,7 @@ export default function CustomerOrders() {
               {orders.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="px-4 py-10 text-center text-sm text-slate-400">
-                    No customer orders match your filters.
+                    {tab === "pos" ? "No walk-in orders found. POS bills appear here." : "No customer orders match your filters."}
                   </td>
                 </tr>
               ) : null}
@@ -347,8 +372,17 @@ export default function CustomerOrders() {
       {showCreate ? <CustomerOrderModal onClose={() => setShowCreate(false)} /> : null}
       {deliverTarget ? <DeliverOrderModal order={deliverTarget} onClose={() => setDeliverTarget(null)} /> : null}
 
+      {produceTarget ? (
+        <ProduceOrderModal
+          order={produceTarget}
+          isPending={produceMutation.isPending}
+          onSubmit={(items) => produceMutation.mutate({ id: produceTarget.id, items })}
+          onClose={() => setProduceTarget(null)}
+        />
+      ) : null}
+
       {editTarget ? (
-        <Modal title={`Edit ${editTarget.orderNo}`} description="Ordered qty cannot be less than already delivered qty." onClose={() => setEditTarget(null)} size="max-w-2xl">
+        <Modal title={`Edit ${editTarget.orderNo}`} description="Ordered qty cannot be less than delivered qty. Rates come from Yantras & BOM; saving applies the current price to items not delivered yet." onClose={() => setEditTarget(null)} size="max-w-2xl">
           <form
             className="space-y-4"
             onSubmit={(e) => {
@@ -369,7 +403,6 @@ export default function CustomerOrders() {
                     ...(it.material ? { material: it.material } : {}),
                     ...(it.yantra ? { yantra: it.yantra } : {}),
                     orderedQty: Number(it.orderedQty),
-                    rate: Number(it.rate) || 0,
                   })),
                 },
               });
@@ -398,20 +431,17 @@ export default function CustomerOrders() {
                       required
                     />
                   </label>
-                  <label>
-                    <span className="text-[11px] text-slate-500">Rate (INR)</span>
-                    <input
-                      type="number"
-                      min="0"
-                      step="any"
-                      className="form-field text-xs"
-                      value={it.rate}
-                      onChange={(e) =>
-                        setEditItems((prev) => prev.map((x, i) => (i === idx ? { ...x, rate: e.target.value } : x)))
-                      }
-                      required
-                    />
-                  </label>
+                  <div title="Set in Yantras & BOM">
+                    <span className="text-[11px] text-slate-500">Rate per piece</span>
+                    <p className="flex min-h-[44px] items-center justify-end rounded-xl bg-slate-100 px-3 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">
+                      {formatInr(it.currentRate)}
+                    </p>
+                    {it.currentRate !== it.rate ? (
+                      <span className="block text-right text-[11px] font-semibold text-amber-700 dark:text-amber-300">
+                        was {formatInr(it.rate)}
+                      </span>
+                    ) : null}
+                  </div>
                   <button
                     type="button"
                     disabled={editItems.length === 1 || it.deliveredQty > 0}

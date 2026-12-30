@@ -1,12 +1,13 @@
 import mongoose from "mongoose";
 import { CustomerOrder } from "../models/CustomerOrder.js";
-import { Order, ORDER_TRANSITIONS } from "../models/Order.js";
+import { HISTORY_STATUSES, Order, ORDER_TRANSITIONS } from "../models/Order.js";
 import { Yantra } from "../models/Yantra.js";
 import { nextCode } from "../models/Counter.js";
 import { StockMovement } from "../models/StockMovement.js";
 import { ApiError } from "../utils/ApiError.js";
 import { escapeRegex, pageParams, pageResult, sortSpec } from "../utils/pagination.js";
 import { audit } from "./audit.service.js";
+import { linkedOrderFilter, nextCustomerOrderNo, productionByOrderNo, productionLabel, resolveCustomerInSession } from "./customerLink.service.js";
 import { toId, withTransaction } from "./context.js";
 import { invalidateDashboard } from "./dashboard.service.js";
 import { applyMovementInSession, recentMovements } from "./movement.service.js";
@@ -25,8 +26,53 @@ function shapeOrder(order) {
   };
 }
 
+/** Attaches the customer order each production order was made for, with its delivery progress. */
+async function withCustomerOrders(shapedOrders) {
+  if (shapedOrders.length === 0) return shapedOrders;
+  const linked = await CustomerOrder.find(
+    { $or: shapedOrders.flatMap((o) => linkedOrderFilter(o).$or) },
+    { orderNo: 1, status: 1, customer: 1, productionOrderNos: 1, "items.yantra": 1, "items.orderedQty": 1, "items.deliveredQty": 1 },
+  )
+    .populate({ path: "customer", select: "name phone" })
+    .lean();
+  const byKey = new Map();
+  const production = await productionByOrderNo(linked);
+  for (const co of linked) for (const key of [co.orderNo, ...(co.productionOrderNos || [])]) byKey.set(key, co);
+
+  return shapedOrders.map((order) => {
+    const labelNo = order.customer?.match(/\b(ORD-\d{6})\b/)?.[1];
+    const co = byKey.get(order.orderNumber) ?? byKey.get(labelNo);
+    if (!co) return { ...order, customerOrder: null };
+    // Batches are delivered oldest first, so what is still pending belongs to the newest ones.
+    let outstanding = co.items
+      .filter((it) => String(it.yantra) === order.yantraId)
+      .reduce((sum, it) => sum + Math.max(0, it.orderedQty - it.deliveredQty), 0);
+    const newerFirst = (po) => (po.status === "Dispatched" ? new Date(po.dispatchedAt ?? 0).getTime() : Infinity);
+    const batches = production
+      .get(co.orderNo)
+      .filter((po) => String(po.yantraId) === order.yantraId && po.status !== "Cancelled")
+      .sort((a, b) => (newerFirst(a) === newerFirst(b) ? 0 : newerFirst(b) - newerFirst(a)));
+    let pendingQty = 0;
+    for (const batch of batches) {
+      const qty = Math.min(outstanding, batch.quantity);
+      if (batch.orderNumber === order.orderNumber) pendingQty = qty;
+      outstanding -= qty;
+    }
+    return {
+      ...order,
+      customerOrder: {
+        id: String(co._id),
+        orderNo: co.orderNo,
+        status: co.status,
+        pendingQty,
+        customer: co.customer ? { id: String(co.customer._id), name: co.customer.name, phone: co.customer.phone || "" } : null,
+      },
+    };
+  });
+}
+
 export async function listOrders(query) {
-  const filter = {};
+  const filter = { historyClearedAt: null };
   if (query.status) filter.status = query.status;
   if (query.yantraId) filter.yantraId = new mongoose.Types.ObjectId(query.yantraId);
   if (query.q) {
@@ -43,7 +89,7 @@ export async function listOrders(query) {
       .lean(),
     Order.countDocuments(filter),
   ]);
-  return pageResult(items.map(shapeOrder), total, paging);
+  return pageResult(await withCustomerOrders(items.map(shapeOrder)), total, paging);
 }
 
 export async function getOrder(id) {
@@ -51,15 +97,40 @@ export async function getOrder(id) {
   if (!order) throw ApiError.notFound("Order not found");
   const plain = { ...order, yantraId: order.yantraId?._id ?? order.yantraId };
   const [requirements, movements] = await Promise.all([getOrderRequirements(plain), recentMovements({ orderId: order._id }, 50)]);
-  return { ...shapeOrder(order), requirements, movements, allowedTransitions: ORDER_TRANSITIONS[order.status] };
+  const [shaped] = await withCustomerOrders([shapeOrder(order)]);
+  return { ...shaped, requirements, movements, allowedTransitions: ORDER_TRANSITIONS[order.status] };
 }
 
 export async function createOrder(data, ctx) {
-  const yantra = await Yantra.exists({ _id: data.yantraId, archivedAt: null });
+  const { customerId, newCustomer, ...fields } = data;
+  const yantra = await Yantra.findOne({ _id: data.yantraId, archivedAt: null }, { name: 1, sellingPrice: 1 }).lean();
   if (!yantra) throw ApiError.badRequest("Choose an existing yantra design");
   const order = await withTransaction(async (session) => {
     const orderNumber = await nextCode("ORD", session);
-    const [created] = await Order.create([{ ...data, orderNumber, barcode: orderNumber, createdBy: ctx.user.id }], { session });
+    if (customerId || newCustomer) {
+      const customer = await resolveCustomerInSession(session, { customerId, ...newCustomer }, ctx);
+      const orderNo = await nextCustomerOrderNo(session);
+      const rate = yantra.sellingPrice ?? 0;
+      await CustomerOrder.create(
+        [
+          {
+            orderNo,
+            customer: customer._id,
+            items: [{ itemType: "Yantra", yantra: yantra._id, name: yantra.name, unit: "pcs", orderedQty: data.quantity, rate }],
+            totalAmount: data.quantity * rate,
+            notes: data.customer === "Walk-in customer" ? "" : data.customer,
+            source: "production",
+            productionSentAt: new Date(),
+            productionOrderNos: [orderNumber],
+            createdBy: ctx.user.id,
+            createdByName: ctx.user.name,
+          },
+        ],
+        { session },
+      );
+      fields.customer = productionLabel(customer, orderNo);
+    }
+    const [created] = await Order.create([{ ...fields, orderNumber, barcode: orderNumber, createdBy: ctx.user.id }], { session });
     await audit(ctx, "order.create", "Order", created._id, { orderNumber, quantity: data.quantity }, session);
     return created;
   });
@@ -88,6 +159,20 @@ export async function deleteOrder(id, ctx) {
   }
   await audit(ctx, "order.delete", "Order", id, { orderNumber: order.orderNumber });
   invalidateDashboard();
+}
+
+/** Clears one finished order, or every order in a finished status, from the board. */
+export async function clearOrderHistory({ id, status }, ctx) {
+  const filter = { historyClearedAt: null, status: status ?? { $in: HISTORY_STATUSES } };
+  if (id) filter._id = id;
+  const { modifiedCount } = await Order.updateMany(filter, { $set: { historyClearedAt: new Date() } });
+  if (id && modifiedCount === 0) {
+    if (!(await Order.exists({ _id: id }))) throw ApiError.notFound("Order not found");
+    throw ApiError.conflict("Only dispatched or cancelled orders can be cleared from history");
+  }
+  await audit(ctx, id ? "order.history_clear" : "order.history_bulk_clear", "Order", id ?? null, { status, clearedCount: modifiedCount });
+  invalidateDashboard();
+  return { clearedCount: modifiedCount, message: `Cleared ${modifiedCount} order${modifiedCount === 1 ? "" : "s"} from history.` };
 }
 
 /** Consumes (or issues) every BOM line for an order inside the caller's transaction. */
@@ -126,13 +211,50 @@ async function consumeBom(session, order, { type, keyPrefix, note, dealerId }, c
   }
 }
 
-export async function changeOrderStatus(id, nextStatus, ctx) {
-  await withTransaction(async (session) => {
-    const order = await Order.findById(id).session(session).lean();
+/** Moves part of an order into its own batch (ORD-034 -> ORD-034-001) so it can progress separately. */
+export async function splitOrderInSession(session, order, quantity, ctx) {
+  const reduced = await Order.updateOne(
+    { _id: order._id, status: order.status, quantity: order.quantity },
+    { $inc: { quantity: -quantity } },
+    { session },
+  );
+  if (reduced.modifiedCount !== 1) throw ApiError.conflict("The order was changed by someone else. Refresh and try again.");
+
+  const orderNumber = await nextCode(order.orderNumber.split("-").slice(0, 2).join("-"), session);
+  const [batch] = await Order.create(
+    [
+      {
+        orderNumber,
+        barcode: orderNumber,
+        yantraId: order.yantraId,
+        quantity,
+        customer: order.customer,
+        status: order.status,
+        splitFrom: order.orderNumber,
+        createdBy: order.createdBy,
+        materialsIssuedAt: order.materialsIssuedAt,
+        completedAt: order.completedAt,
+      },
+    ],
+    { session },
+  );
+  await CustomerOrder.updateMany({ productionOrderNos: order.orderNumber }, { $addToSet: { productionOrderNos: orderNumber } }, { session });
+  await audit(ctx, "order.split", "Order", batch._id, { from: order.orderNumber, orderNumber, quantity }, session);
+  return batch.toObject();
+}
+
+export async function changeOrderStatus(orderId, nextStatus, ctx, quantity) {
+  const id = await withTransaction(async (session) => {
+    let order = await Order.findById(orderId).session(session).lean();
     if (!order) throw ApiError.notFound("Order not found");
     if (!ORDER_TRANSITIONS[order.status].includes(nextStatus)) {
       throw ApiError.conflict(`An order that is ${order.status} cannot move to ${nextStatus}`, { code: "INVALID_TRANSITION" });
     }
+
+    if (quantity > order.quantity) {
+      throw ApiError.badRequest(`${order.orderNumber} has only ${order.quantity} units left`);
+    }
+    if (quantity && quantity < order.quantity) order = await splitOrderInSession(session, order, quantity, ctx);
 
     const update = { status: nextStatus };
     if (nextStatus === "Completed") {
@@ -159,20 +281,34 @@ export async function changeOrderStatus(id, nextStatus, ctx) {
     }
     if (nextStatus === "Dispatched") {
       update.dispatchedAt = new Date();
-      const custOrderMatch = order.customer?.match(/\b(ORD-\d{6})\b/);
-      const orFilter = [{ productionOrderNos: order.orderNumber }];
-      if (custOrderMatch) orFilter.push({ orderNo: custOrderMatch[1] });
       await CustomerOrder.updateMany(
-        { $or: orFilter },
+        linkedOrderFilter(order),
         { $set: { productionDispatchedAt: update.dispatchedAt } },
         { session },
       );
     }
-    if (nextStatus === "Cancelled") update.cancelledAt = new Date();
+    if (nextStatus === "Cancelled") {
+      update.cancelledAt = new Date();
+      // Orders entered on the production board exist only through this order, so they are cancelled together.
+      const own = await CustomerOrder.findOne({ productionOrderNos: order.orderNumber, source: "production", status: "pending" })
+        .session(session)
+        .lean();
+      const otherBatches =
+        own &&
+        (await Order.exists({
+          _id: { $ne: order._id },
+          orderNumber: { $in: own.productionOrderNos },
+          status: { $ne: "Cancelled" },
+        }).session(session));
+      if (own && !otherBatches) {
+        await CustomerOrder.updateOne({ _id: own._id }, { $set: { status: "cancelled" } }, { session });
+      }
+    }
 
-    const updated = await Order.findOneAndUpdate({ _id: id, status: order.status }, { $set: update }, { new: true, session }).lean();
+    const updated = await Order.findOneAndUpdate({ _id: order._id, status: order.status }, { $set: update }, { new: true, session }).lean();
     if (!updated) throw ApiError.conflict("The order was changed by someone else. Refresh and try again.");
-    await audit(ctx, "order.status", "Order", id, { from: order.status, to: nextStatus }, session);
+    await audit(ctx, "order.status", "Order", order._id, { from: order.status, to: nextStatus }, session);
+    return String(order._id);
   });
   invalidateDashboard();
   return getOrder(id);

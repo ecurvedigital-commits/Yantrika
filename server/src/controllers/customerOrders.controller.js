@@ -29,5 +29,5 @@ export async function remove(req, res) {
 }
 
 export async function produce(req, res) {
-  res.json(await customerOrderService.sendCustomerOrderToProduction(req.validated.params.id, contextFrom(req)));
+  res.json(await customerOrderService.sendCustomerOrderToProduction(req.validated.params.id, req.validated.body, contextFrom(req)));
 }

@@ -88,12 +88,12 @@ async function buildSummary() {
   const [materials, allYantras, latestOrders, statusRows, alerts, demand, trend, sTrend, recentYantras, movementsToday, salesTodayAgg, customerCount, custStatusRows, latestCustomerOrders, pendingCustOrders] = await Promise.all([
     Material.find({ archivedAt: null }, { name: 1, code: 1, unit: 1, stock: 1, minimumStock: 1 }).sort({ name: 1 }).lean(),
     Yantra.find({ archivedAt: null }, { name: 1, code: 1, stock: 1 }).sort({ name: 1 }).lean(),
-    Order.find({}, { orderNumber: 1, yantraId: 1, quantity: 1, customer: 1, status: 1, createdAt: 1, materialsIssuedAt: 1 })
+    Order.find({ historyClearedAt: null }, { orderNumber: 1, yantraId: 1, quantity: 1, customer: 1, status: 1, createdAt: 1, materialsIssuedAt: 1 })
       .sort({ createdAt: -1 })
       .limit(6)
       .populate({ path: "yantraId", select: "name code" })
       .lean(),
-    Order.aggregate([{ $group: { _id: "$status", count: { $sum: 1 } } }]),
+    Order.aggregate([{ $match: { historyClearedAt: null } }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
     getInventoryAlerts(),
     getPlannedDemand(),
     movementTrend(),

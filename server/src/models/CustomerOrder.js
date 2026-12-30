@@ -9,6 +9,7 @@ const deliveryEntrySchema = new mongoose.Schema(
     date: { type: Date, default: Date.now },
     deliveredBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     deliveredByName: { type: String, trim: true, maxlength: 80, default: "" },
+    sale: { type: mongoose.Schema.Types.ObjectId, ref: "Sale", default: null },
   },
   { _id: true },
 );
@@ -37,6 +38,9 @@ const customerOrderSchema = new mongoose.Schema(
     totalAmount: { type: Number, required: true, min: 0, default: 0 },
     deliveredAmount: { type: Number, required: true, min: 0, default: 0 },
     notes: { type: String, trim: true, maxlength: 500, default: "" },
+    source: { type: String, enum: ["manual", "pos", "production"], default: "manual" },
+    sale: { type: mongoose.Schema.Types.ObjectId, ref: "Sale", default: null },
+    invoiceNumber: { type: String, trim: true, default: "" },
     productionSentAt: { type: Date, default: null },
     productionDispatchedAt: { type: Date, default: null },
     productionOrderNos: { type: [String], default: [] },
@@ -48,6 +52,8 @@ const customerOrderSchema = new mongoose.Schema(
 
 customerOrderSchema.index({ customer: 1 });
 customerOrderSchema.index({ status: 1 });
+customerOrderSchema.index({ productionOrderNos: 1 });
+customerOrderSchema.index({ "items.deliveries.sale": 1 });
 customerOrderSchema.index({ createdAt: -1 });
 customerOrderSchema.index({ customer: 1, status: 1, createdAt: -1 });
 

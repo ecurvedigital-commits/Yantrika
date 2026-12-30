@@ -5,6 +5,7 @@ import { ApiError } from "../utils/ApiError.js";
 import { escapeRegex, pageParams, pageResult } from "../utils/pagination.js";
 import { audit } from "./audit.service.js";
 import { toId } from "./context.js";
+import { withFulfilment } from "./customerLink.service.js";
 
 export async function listCustomers(query) {
   const filter = { archivedAt: query.archived ? { $ne: null } : null };
@@ -116,7 +117,7 @@ export async function getCustomerDetail(id) {
       deliveredValue,
       pendingValue,
     },
-    orders: orders.map((o) => ({
+    orders: await withFulfilment(orders.map((o) => ({
       ...toId(o),
       items: o.items.map((it) => ({
         ...toId(it),
@@ -126,7 +127,7 @@ export async function getCustomerDetail(id) {
         amount: (it.orderedQty || 0) * (it.rate || 0),
         deliveries: (it.deliveries || []).map(toId),
       })),
-    })),
+    }))),
   };
 }
 

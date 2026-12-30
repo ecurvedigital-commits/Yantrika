@@ -7,6 +7,7 @@ export const APP_TABS = [
   { key: "products", label: "Products & Stock" },
   { key: "yantras", label: "Yantras & BOM" },
   { key: "orders", label: "Orders" },
+  { key: "orders_create", label: "Create Production Orders" },
   { key: "customers", label: "Customers" },
   { key: "customer_analytics", label: "Customer Analytics" },
   { key: "alerts", label: "Alerts" },
@@ -23,7 +24,8 @@ export const ALL_TAB_KEYS = APP_TABS.map((t) => t.key);
 
 export const DEFAULT_PERMISSIONS = {
   admin: ALL_TAB_KEYS,
-  manager: ALL_TAB_KEYS.filter((k) => k !== "users"),
+  // Creating production orders is granted per person by an admin.
+  manager: ALL_TAB_KEYS.filter((k) => k !== "users" && k !== "orders_create"),
   cashier: ["dashboard", "pos", "lookup", "products", "orders", "customers", "sales", "scanner_test"],
   dealer: ["dashboard", "receive", "lookup", "materials", "stocktake", "receipts", "scanner_test"],
 };

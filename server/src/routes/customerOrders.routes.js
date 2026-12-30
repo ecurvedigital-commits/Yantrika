@@ -7,6 +7,7 @@ import {
   createCustomerOrderSchema,
   customerOrderQuerySchema,
   deliverCustomerOrderSchema,
+  produceCustomerOrderSchema,
   updateCustomerOrderSchema,
 } from "../validators/customer.schemas.js";
 
@@ -18,7 +19,7 @@ router.get("/:id", authorize(...ROLE_GROUPS.everyone), requireAnyTab("orders", "
 router.post("/", authorize(...ROLE_GROUPS.everyone), requireAnyTab("orders", "customers"), validate({ body: createCustomerOrderSchema }), controller.create);
 router.patch("/:id", authorize(...ROLE_GROUPS.everyone), requireAnyTab("orders", "customers"), validate({ params: idParamSchema, body: updateCustomerOrderSchema }), controller.update);
 router.post("/:id/deliver", authorize(...ROLE_GROUPS.everyone), requireAnyTab("orders", "customers"), validate({ params: idParamSchema, body: deliverCustomerOrderSchema }), controller.deliver);
-router.post("/:id/produce", authorize(...ROLE_GROUPS.everyone), requireAnyTab("orders", "customers"), validate({ params: idParamSchema }), controller.produce);
+router.post("/:id/produce", authorize(...ROLE_GROUPS.everyone), requireAnyTab("orders", "customers"), validate({ params: idParamSchema, body: produceCustomerOrderSchema }), controller.produce);
 router.delete("/:id", authorize(...ROLE_GROUPS.everyone), requireAnyTab("orders", "customers"), validate({ params: idParamSchema }), controller.remove);
 
 export default router;

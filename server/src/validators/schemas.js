@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ROLES } from "../models/User.js";
-import { ORDER_STATUSES } from "../models/Order.js";
+import { HISTORY_STATUSES, ORDER_STATUSES } from "../models/Order.js";
 import { MOVEMENT_TYPES } from "../models/StockMovement.js";
 import { ALL_TAB_KEYS } from "../config/permissions.js";
 import { QR_TOKEN_PATTERN } from "../utils/tokens.js";
@@ -190,13 +190,18 @@ export const orderQuerySchema = paginationQuerySchema
   })
   .strict();
 
+export const clearOrderHistorySchema = z.object({ status: z.enum(HISTORY_STATUSES) }).strict();
+
 export const createOrderSchema = z
   .object({
     yantraId: objectId,
     quantity: z.coerce.number().int().min(1).max(1_000_000),
     customer: trimmed(1, 120).optional().default("Walk-in customer"),
+    customerId: objectId.optional(),
+    newCustomer: z.object({ name: trimmed(1, 120), phone: optionalTrimmed(24) }).strict().optional(),
   })
-  .strict();
+  .strict()
+  .refine((data) => !(data.customerId && data.newCustomer), { message: "Choose an existing customer or add a new one, not both" });
 
 export const updateOrderSchema = z
   .object({
@@ -209,8 +214,10 @@ export const updateOrderSchema = z
 export const orderStatusSchema = z
   .object({
     status: z.enum(ORDER_STATUSES),
+    quantity: z.coerce.number().int().min(1).max(1_000_000).optional(),
   })
-  .strict();
+  .strict()
+  .refine((d) => d.quantity === undefined || d.status !== "Cancelled", { message: "An order is cancelled as a whole" });
 
 export const issueOrderMaterialsSchema = z
   .object({
@@ -324,6 +331,7 @@ export const createReceiptSchema = z
 
 export const createSaleSchema = z
   .object({
+    customerId: objectId.optional(),
     customerName: trimmed(1, 120).optional().default("Walk-in Customer"),
     customerPhone: optionalTrimmed(24),
     discount: nonNegative.optional().default(0),
@@ -335,11 +343,15 @@ export const createSaleSchema = z
             itemType: z.enum(["Material", "Yantra"]),
             itemId: objectId,
             qty: positiveQty,
+            productionOrderId: objectId.optional(),
           })
           .strict(),
       )
       .min(1)
-      .max(200),
+      .max(200)
+      .refine((lines) => new Set(lines.map((l) => l.itemId)).size === lines.length, {
+        message: "Each product can appear only once on a bill. Increase its quantity instead.",
+      }),
   })
   .strict();
 

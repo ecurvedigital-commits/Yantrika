@@ -9,6 +9,7 @@ import { nextCode } from "../models/Counter.js";
 import { ApiError } from "../utils/ApiError.js";
 import { escapeRegex, pageParams, pageResult, sortSpec } from "../utils/pagination.js";
 import { audit } from "./audit.service.js";
+import { computeOrderState, nextCustomerOrderNo, productionLabel, withFulfilment } from "./customerLink.service.js";
 import { toId, withTransaction } from "./context.js";
 import { invalidateDashboard } from "./dashboard.service.js";
 import { applyMovementInSession } from "./movement.service.js";
@@ -17,36 +18,6 @@ function cleanUnit(unit) {
   const str = String(unit || "pcs").trim();
   const stripped = str.replace(/^\d+(?:\.\d+)?\s*/, "").trim();
   return stripped || "pcs";
-}
-
-function computeOrderState(items, currentStatus) {
-  if (currentStatus === "cancelled") {
-    let totalAmount = 0;
-    let deliveredAmount = 0;
-    for (const it of items) {
-      totalAmount += (it.orderedQty || 0) * (it.rate || 0);
-      deliveredAmount += (it.deliveredQty || 0) * (it.rate || 0);
-    }
-    return { status: "cancelled", totalAmount, deliveredAmount };
-  }
-
-  let totalAmount = 0;
-  let deliveredAmount = 0;
-  let anyDelivered = false;
-  let allDelivered = true;
-
-  for (const it of items) {
-    const ordered = it.orderedQty || 0;
-    const delivered = it.deliveredQty || 0;
-    const rate = it.rate || 0;
-    totalAmount += ordered * rate;
-    deliveredAmount += delivered * rate;
-    if (delivered > 0) anyDelivered = true;
-    if (delivered < ordered) allDelivered = false;
-  }
-
-  const status = items.length > 0 && allDelivered ? "delivered" : anyDelivered ? "partial" : "pending";
-  return { status, totalAmount, deliveredAmount };
 }
 
 function shapeCustomerOrder(order) {
@@ -78,6 +49,8 @@ function shapeCustomerOrder(order) {
 export async function listCustomerOrders(query) {
   const filter = {};
   if (query.status) filter.status = query.status;
+  // Orders saved before sources existed have none, and are regular orders.
+  if (query.source) filter.source = query.source === "pos" ? "pos" : { $ne: "pos" };
   if (query.customer) filter.customer = new mongoose.Types.ObjectId(query.customer);
   if (query.from || query.to) {
     filter.createdAt = {};
@@ -96,7 +69,7 @@ export async function listCustomerOrders(query) {
   }
 
   const paging = pageParams(query);
-  const [items, total, allProdOrders] = await Promise.all([
+  const [items, total] = await Promise.all([
     CustomerOrder.find(filter)
       .sort(sortSpec(query.sort, ["createdAt", "orderNo", "status", "totalAmount"]))
       .skip(paging.skip)
@@ -105,60 +78,9 @@ export async function listCustomerOrders(query) {
       .populate({ path: "createdBy", select: "name" })
       .lean(),
     CustomerOrder.countDocuments(filter),
-    Order.find({}, { orderNumber: 1, yantraId: 1, status: 1, customer: 1, dispatchedAt: 1 }).lean(),
   ]);
 
-  const prodByNumber = new Map(allProdOrders.map((o) => [o.orderNumber, o]));
-  const prodByCustOrderNo = new Map();
-  for (const po of allProdOrders) {
-    const m = po.customer?.match(/\b(ORD-\d{6})\b/);
-    if (m) {
-      if (!prodByCustOrderNo.has(m[1])) prodByCustOrderNo.set(m[1], []);
-      prodByCustOrderNo.get(m[1]).push(po);
-    }
-  }
-
-  const enriched = items.map((co) => {
-    const shaped = shapeCustomerOrder(co);
-    const linked = [
-      ...(shaped.productionOrderNos || []).map((n) => prodByNumber.get(n)).filter(Boolean),
-      ...(prodByCustOrderNo.get(shaped.orderNo) || []),
-    ];
-
-    const dispatchedYantras = new Set();
-    const activeProdYantras = new Set();
-    let latestDispatchedAt = shaped.productionDispatchedAt || null;
-
-    for (const po of linked) {
-      const yid = String(po.yantraId);
-      if (po.status === "Dispatched") {
-        dispatchedYantras.add(yid);
-        if (!latestDispatchedAt) latestDispatchedAt = po.dispatchedAt || new Date();
-      } else if (po.status !== "Cancelled") {
-        activeProdYantras.add(yid);
-      }
-    }
-
-    if (latestDispatchedAt && !shaped.productionDispatchedAt) {
-      shaped.productionDispatchedAt = latestDispatchedAt;
-    }
-
-    shaped.items = shaped.items.map((it) => {
-      const yid = it.yantra ? String(it.yantra) : null;
-      let prodStatus = null;
-      let readyToDeliver = true;
-      if (yid && dispatchedYantras.has(yid)) {
-        prodStatus = "Dispatched";
-        readyToDeliver = true;
-      } else if (yid && (activeProdYantras.has(yid) || (shaped.productionSentAt && !shaped.productionDispatchedAt))) {
-        prodStatus = "In Production";
-        readyToDeliver = false;
-      }
-      return { ...it, prodStatus, readyToDeliver };
-    });
-
-    return shaped;
-  });
+  const enriched = await withFulfilment(items.map(shapeCustomerOrder));
 
   return pageResult(enriched, total, paging);
 }
@@ -169,14 +91,15 @@ export async function getCustomerOrder(id) {
     .populate({ path: "createdBy", select: "name" })
     .lean();
   if (!order) throw ApiError.notFound("Order not found");
-  return shapeCustomerOrder(order);
+  const [enriched] = await withFulfilment([shapeCustomerOrder(order)]);
+  return enriched;
 }
 
 async function resolveLineCatalog(itemInput, session) {
   const itemType = itemInput.itemType || (itemInput.yantra ? "Yantra" : "Material");
   const targetId = itemInput.material || itemInput.yantra || itemInput.itemId;
   if (itemType === "Yantra") {
-    const yantra = await Yantra.findOne({ _id: targetId, archivedAt: null }, { name: 1, sellingPrice: 1, costPrice: 1 })
+    const yantra = await Yantra.findOne({ _id: targetId, archivedAt: null }, { name: 1, sellingPrice: 1 })
       .session(session)
       .lean();
     if (!yantra) throw ApiError.badRequest("Selected product no longer exists");
@@ -186,10 +109,10 @@ async function resolveLineCatalog(itemInput, session) {
       material: null,
       name: yantra.name,
       unit: "pcs",
-      rate: itemInput.rate ?? yantra.sellingPrice ?? yantra.costPrice ?? 0,
+      rate: yantra.sellingPrice ?? 0,
     };
   }
-  const material = await Material.findOne({ _id: targetId, archivedAt: null }, { name: 1, unit: 1, sellingPrice: 1, costPrice: 1 })
+  const material = await Material.findOne({ _id: targetId, archivedAt: null }, { name: 1, unit: 1, sellingPrice: 1 })
     .session(session)
     .lean();
   if (!material) throw ApiError.badRequest("Selected material no longer exists or is archived");
@@ -199,7 +122,7 @@ async function resolveLineCatalog(itemInput, session) {
     yantra: null,
     name: material.name,
     unit: cleanUnit(material.unit),
-    rate: itemInput.rate ?? material.sellingPrice ?? material.costPrice ?? 0,
+    rate: material.sellingPrice ?? 0,
   };
 }
 
@@ -208,9 +131,7 @@ export async function createCustomerOrder(data, ctx) {
   if (!customer) throw ApiError.badRequest("Selected customer not found or archived");
 
   const createdId = await withTransaction(async (session) => {
-    const seqStr = await nextCode("CUST_ORD", session);
-    const seq = Number(seqStr.split("-").pop());
-    const orderNo = `ORD-${String(seq).padStart(6, "0")}`;
+    const orderNo = await nextCustomerOrderNo(session);
 
     const items = [];
     for (const rawItem of data.items) {
@@ -276,6 +197,9 @@ export async function updateCustomerOrder(id, data, ctx) {
         }
       }
 
+      // Rates are never typed in: they come from the product, and stay fixed once a line is part delivered.
+      const [priced] = await withFulfilment([shapeCustomerOrder(order.toObject())], session);
+      const currentRates = new Map(priced.items.map((it) => [it.id, it.currentRate]));
       const nextItems = [];
       for (const itemInput of data.items) {
         if (itemInput._id && existingById.has(String(itemInput._id))) {
@@ -286,7 +210,7 @@ export async function updateCustomerOrder(id, data, ctx) {
             );
           }
           existing.orderedQty = itemInput.orderedQty;
-          existing.rate = itemInput.rate;
+          existing.rate = currentRates.get(String(existing._id)) ?? existing.rate;
           nextItems.push(existing);
         } else {
           const resolved = await resolveLineCatalog(itemInput, session);
@@ -430,29 +354,36 @@ export async function deleteOrCancelCustomerOrder(id, ctx) {
   return { action: "deleted", message: "Order deleted permanently." };
 }
 
-export async function sendCustomerOrderToProduction(id, ctx) {
+export async function sendCustomerOrderToProduction(id, { items: requested }, ctx) {
   const result = await withTransaction(async (session) => {
     const order = await CustomerOrder.findById(id).populate({ path: "customer", select: "name phone" }).session(session);
     if (!order) throw ApiError.notFound("Order not found");
     if (order.status === "cancelled" || order.status === "delivered") {
       throw ApiError.conflict(`Cannot produce a ${order.status} order`);
     }
-    if (order.productionSentAt) {
-      throw ApiError.conflict(`Order ${order.orderNo} was already sent to production (${order.productionOrderNos.join(", ")})`);
+    const [fulfilment] = await withFulfilment([shapeCustomerOrder(order.toObject())], session);
+    let toProduce;
+    if (requested) {
+      toProduce = requested.map(({ itemId, qty }) => {
+        const item = fulfilment.items.find((it) => it.id === itemId);
+        if (!item?.yantra) throw ApiError.badRequest("Order item not found");
+        const max = Math.ceil(Math.max(0, item.pendingQty - item.inProductionQty));
+        if (qty > max) throw ApiError.badRequest(`${item.name}: at most ${max} more can be sent to production.`);
+        return { yantra: item.yantra, qty };
+      });
+    } else {
+      toProduce = fulfilment.items
+        .filter((it) => it.shortageQty > 0)
+        .map((it) => ({ yantra: it.yantra, qty: Math.ceil(it.shortageQty) }));
     }
-
-    const pendingItems = order.items.filter((it) => Math.max(0, (it.orderedQty || 0) - (it.deliveredQty || 0)) > 0 && it.yantra);
-    if (pendingItems.length === 0) {
-      throw ApiError.badRequest("No pending product items to produce.");
+    if (toProduce.length === 0) {
+      throw ApiError.conflict(`Nothing to produce for ${order.orderNo}: stock and running production already cover it.`);
     }
 
     const createdNumbers = [];
-    const custLabel = order.customer
-      ? `${order.customer.name}${order.customer.phone ? ` (${order.customer.phone})` : ""} · ${order.orderNo}`
-      : order.orderNo;
+    const custLabel = order.customer ? productionLabel(order.customer, order.orderNo) : order.orderNo;
 
-    for (const it of pendingItems) {
-      const pendingQty = Math.ceil(Math.max(1, it.orderedQty - it.deliveredQty));
+    for (const it of toProduce) {
       const orderNumber = await nextCode("ORD", session);
       await Order.create(
         [
@@ -460,7 +391,7 @@ export async function sendCustomerOrderToProduction(id, ctx) {
             orderNumber,
             barcode: orderNumber,
             yantraId: it.yantra,
-            quantity: pendingQty,
+            quantity: it.qty,
             customer: custLabel,
             status: "Open",
             createdBy: ctx.user.id,
@@ -472,7 +403,7 @@ export async function sendCustomerOrderToProduction(id, ctx) {
     }
 
     order.productionSentAt = new Date();
-    order.productionOrderNos = createdNumbers;
+    order.productionOrderNos.push(...createdNumbers);
     await order.save({ session });
     await audit(ctx, "customer_order.produce", "CustomerOrder", order._id, {
       orderNo: order.orderNo,
